@@ -26,6 +26,10 @@
 #                                    attribution, activation patching (tools/diagnose_items.py)
 #   probe <model>                    interpretability (tools/probe_vision.py): leg probe on image tokens, added-leg
 #                                    scores, logit lens, saliency; <model> is "base" or a run name
+#   composed <name>                  an adapter written directly in weight space from the trained adapters under runs/:
+#                                    compose_recipe <name> (below) is the tools/weights/compose_adapter.py recipe, @<run> = that
+#                                    run's evaluated checkpoint. Composed into composed/<name>/ and merged on the CPU into
+#                                    runs/composed-<name>/v0/checkpoint-1-merged, then the core suite (plain prompts)
 #   sweep <run>                      overfitting check: accuracy at 25/50/75/100% of training on held-out real
 #                                    photos (real/val) and held-out synthetic families (tools/ckpt_sweep.sh)
 # The real-photo counting pool is built first, on its own (it needs a lot of RAM; running it next to a
@@ -76,6 +80,11 @@ JOBS=(
   "diagnose part2-conflict-point-points-qwen3.5-s0"
   "interventions base"
   "interventions base readout_iid"
+  "composed legsv2-x1"
+  "composed legs-plus-synthetic"
+  "composed legsL0-23-plus-synthetic-x1.25"
+  "composed legsP-plus-syntheticP"
+  "composed legsP-L0-23-plus-syntheticP-x1.25"
   "rl    base"
   "train part3-nonanimal-point points 0"
   "train part3-noleg-point     points 0"
@@ -159,6 +168,16 @@ if [[ ! -f "$DATA/real/val/records.jsonl" || ! -f "$DATA/exports/conflict-mixed/
   uv run python -m datagen --data "$DATA" export || echo "WARNING: export failed"
 fi
 
+# Recipes for "composed" jobs (local search, PROGRESS.md §3.2n): @<run> -> runs/<run>/v*/checkpoint-N (the evaluated one)
+compose_recipe() {  # portable (no associative arrays: macOS ships bash 3.2)
+  case $1 in
+    legsv2-x1) echo "--src @part2-conflict-point-points-qwen3.5-s0" ;;
+    legs-plus-synthetic) echo "--src @part2-conflict-count-number-qwen3.5-s0 --plus @conflict-count-number-qwen3.5-s0:1.0" ;;
+    legsL0-23-plus-synthetic-x1.25) echo "--src @part2-conflict-count-number-qwen3.5-s0 --layers 0-23 --plus @conflict-count-number-qwen3.5-s0:1.25" ;;
+    legsP-plus-syntheticP) echo "--src @part2-conflict-point-points-qwen3.5-s0 --plus @conflict-point-points-qwen3.5-s0:1.0" ;;
+    legsP-L0-23-plus-syntheticP-x1.25) echo "--src @part2-conflict-point-points-qwen3.5-s0 --layers 0-23 --plus @conflict-point-points-qwen3.5-s0:1.25" ;;
+  esac
+}
 merged_of() { local m; m=$(ls -d runs/"$1"/v*/checkpoint-*-merged/.complete 2>/dev/null | sort -V | tail -1); [[ -n "$m" ]] && dirname "$m"; }
 summaries() {  # number of core-suite summaries for a result-file model name
   ls results/"$1"_{main,original,gen-T0-count,gen-e1-val_conflict+e1-val_shared}_nothink_summary.json 2>/dev/null | wc -l
@@ -280,6 +299,29 @@ for job in "${JOBS[@]}"; do
     [[ -n "$(merged_of "$A")" ]] || { STATUS+=("$tag: skipped ($A not trained yet)"); continue; }
     step "$tag"
     tools/ckpt_sweep.sh "$DATA" "$A"; rc=$?
+  elif [[ "$KIND" == composed ]]; then
+    tag="composed $A"; MODEL="runs/composed-$A/v0/checkpoint-1-merged"
+    RECIPE=$(compose_recipe "$A"); [[ -n "$RECIPE" ]] || { STATUS+=("$tag: unknown recipe"); continue; }
+    (( $(summaries "composed-$A-ckpt1-merged") >= 4 )) && { STATUS+=("$tag: already done"); continue; }
+    step "$tag"
+    rc=0
+    if [[ ! -f "composed/$A/adapter_model.safetensors" ]]; then
+      args=()
+      for w in $RECIPE; do  # @<run>[:scale] -> that run's evaluated checkpoint
+        if [[ "$w" == @* ]]; then
+          run=${w#@}; suffix=""; [[ "$run" == *:* ]] && { suffix=":${run#*:}"; run=${run%%:*}; }
+          m=$(merged_of "$run"); [[ -n "$m" ]] || { echo "composed $A: $run has no merged checkpoint"; rc=1; break; }
+          w="${m%-merged}$suffix"
+        fi
+        args+=("$w")
+      done
+      (( rc == 0 )) && { uv run tools/weights/compose_adapter.py "${args[@]}" --out "composed/$A" || rc=1; }
+    fi
+    if (( rc == 0 )) && [[ ! -f "$MODEL/.complete" ]]; then
+      PYTHONNOUSERSITE=1 .venv-swift/bin/python tools/weights/merge_adapter.py "composed/$A" "$MODEL" || rc=1
+    fi
+    if (( rc == 0 )) && wait_for_gpu 16; then EVAL_GPU_UTIL=$(eval_gpu_util) tools/eval_suite.sh "$DATA" "$MODEL"; rc=$?
+    else rc=1; fi
   elif [[ "$KIND" == train ]]; then
     ARM=$A FMT=$B SEED=$C RUN="${A}-${B}-qwen3.5-s${C}" tag="train $A/$B/s$C"
     LAYERS=""; [[ "${D:-}" == late ]] && { LAYERS=16-31; RUN="$RUN-L16-31"; tag="$tag (LoRA layers 16-31)"; }

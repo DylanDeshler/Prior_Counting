@@ -54,13 +54,15 @@ def parse_args():
     p.add_argument("--data", type=Path, required=True)
     p.add_argument("--model", default="Qwen/Qwen3.5-4B")
     p.add_argument("--only", default="readout,erase,mlp",
-                   help="parts: readout, erase, mlp, readout_iid (in-distribution VLMBias-split readout test)")
+                   help="parts: readout, erase, mlp, readout_iid (in-distribution VLMBias-split readout test), "
+                        "readout_ft (train only a correction to lm_head's digit rows, off VLMBias)")
     p.add_argument("--per-class", type=int, default=150, help="max training items per count class (probe)")
     p.add_argument("--heldout", type=int, default=600)
     p.add_argument("--vlmbias", type=int, default=1200, help="VLMBias counting items evaluated (true and familiar < 10)")
     p.add_argument("--controls", type=int, default=200, help="items per control set")
     p.add_argument("--erase-fit", type=int, default=1200)
     p.add_argument("--iid-subjects", type=int, default=0, help="cap subjects for readout_iid (smoke tests); 0 = all")
+    p.add_argument("--ft-per-pool", type=int, default=1500, help="readout_ft: max training items per pool (natural mix)")
     p.add_argument("--out", type=Path, default=None)
     return p.parse_args()
 
@@ -142,6 +144,8 @@ class Engine:
             pred = list(self.color_ids)[int(pr.argmax())]
             res = {"pred": "gray" if pred == "grey" else pred, "mass": float(pr.sum())}
         if states:
+            nd = lg.clone(); nd[self.R.digit_ids] = float("-inf")  # best non-digit token: what a digit must beat to be generated
+            res["nondigit_max"], res["nondigit_top"], res["greedy"] = float(nd.max()), int(nd.argmax()), int(lg.argmax())
             res["ans_states"] = torch.stack([h[0, -1] for h in out.hidden_states]).float().cpu().numpy()
             res["text_states"] = [h[0, self._start:] for h in out.hidden_states]  # kept on GPU briefly by caller
         return res
@@ -377,6 +381,8 @@ def main():
         fit = [it for it in local_items(data, "e1/conflict", rng, args.erase_fit // 2, roles={"counterfactual"})
                + local_items(data, "parts/conflict_v2", rng, args.erase_fit // 2, roles={"counterfactual"})
                if it.kind == "count" and it.familiar is not None]
+        # shuffled: the held-out 20% for the decodability checks was all parts/conflict_v2 (familiar always 4) before
+        fit = [fit[i] for i in rng.permutation(len(fit))]
         fams = sorted({it.familiar for it in fit})
         res["erase_fit"] = {"n": len(fit), "familiar_classes": dict(Counter(it.familiar for it in fit))}
         print("erasure fit:", res["erase_fit"])
@@ -429,6 +435,124 @@ def main():
             finally:
                 eng.clear()
             print(f"MLP 27-30 x{lam}:", {k: v["acc"] for k, v in res["mlp"][str(lam)].items()})
+
+    # ---- 4. READOUT-ONLY TRAINING ----------------------------------------------------------------------------------
+    # The final answer-position state still carries the true count (readout_iid: 94% on edited animals at layer 32)
+    # but lm_head's digit rows read the familiar one. Train ONLY a correction D to those 10 rows (logits = (W0 + D) h,
+    # D = 0 at the start, L2 on D; lm_head has no bias, so neither does the fit), model frozen, on natural mixes
+    # (canonical + edited, not class-balanced) that hold a category out: leg data -> are other topics fixed? non-leg
+    # parts (v3) -> are animals fixed? The L2 strength is chosen on held-out NON-VLMBias data. Graded as greedy
+    # decoding grades the first generated token: the answer counts only if the top digit beats the best non-digit
+    # token over the full vocabulary (unchanged by D); a color answer only if the right color token beats every token,
+    # corrected digits included. Control, only if the correction gains >= 5 on VLMBias: 10 digit biases alone (a flat
+    # shift of the answer prior). Direct answers only.
+    if "readout_ft" in only:
+        lm_head = R.model.lm_head if hasattr(R.model, "lm_head") else R.model.get_output_embeddings()
+        W0 = lm_head.weight[R.digit_ids].detach().float()                      # (10, d)
+        b0 = (lm_head.bias[R.digit_ids].detach().float() if getattr(lm_head, "bias", None) is not None
+              else torch.zeros(10, device=W0.device))
+        digit_ids = torch.tensor(R.digit_ids, device=W0.device)
+
+        def final_states(items, desc):
+            H, P, NDM, NDT, G = [], [], [], [], []
+            for it in tqdm(items, desc=desc, unit="item"):
+                a = eng.answer(it, states=True)
+                H.append(a["ans_states"][-1]); P.append(a["pred"])
+                NDM.append(a["nondigit_max"]); NDT.append(a["nondigit_top"]); G.append(a["greedy"])
+            t = lambda x, dt: torch.tensor(x, dtype=dt, device=W0.device)
+            return {"H": t(np.stack(H), torch.float32), "pred": P, "nd_max": t(NDM, torch.float32), "nd_top": t(NDT, torch.long),
+                    "greedy": t(G, torch.long)}
+
+        def greedy_token(S, D, db):
+            """First generated token under the corrected digit rows (non-digit logits are unchanged)."""
+            Ld = S["H"] @ (W0 + D).T + b0 + db
+            md, am = Ld.max(1)
+            return torch.where(md > S["nd_max"], digit_ids[am], S["nd_top"]), md > S["nd_max"], am
+
+        pools = {"legs": ["parts/conflict_v2", "parts/count"], "nonleg_parts": ["parts3/conflict"],
+                 "synthetic": ["e1/conflict"]}
+        pools["all"] = sum(pools.values(), [])
+        cache = {}
+        for pool in sorted({p_ for ps in pools.values() for p_ in ps}):
+            if not (data / pool / "records.jsonl").exists():
+                print(f"readout_ft: {pool} missing, skipped"); continue
+            its = [it for it in local_items(data, pool, rng, args.ft_per_pool) if it.kind == "count"]
+            cache[pool] = (its, final_states(its, f"readout_ft: {pool}"))
+        held_items = [it for p_ in ("tests/P/conflict", "tests/P3/conflict", "tests/T0/count") if (data / p_ / "records.jsonl").exists()
+                      for it in local_items(data, p_, rng, args.heldout // 3) if it.kind == "count"]
+        Sheld = final_states(held_items, "readout_ft: held-out (non-VLMBias)")
+        yheld = torch.tensor([it.truth for it in held_items], device=W0.device)
+        ev = {k: v for k, v in sets.items() if k != "ctrl_color"}
+        Sev = {k: final_states(v, f"readout_ft: {k}") for k, v in ev.items()}
+        Scol = final_states(sets["ctrl_color"], "readout_ft: color")
+        col_ok_ids = [{eng.color_ids[c] for c in (("gray", "grey") if str(it.truth).lower() in ("gray", "grey") else (str(it.truth).lower(),))
+                       if c in eng.color_ids} for it in sets["ctrl_color"]]
+        Z = (torch.zeros_like(W0), torch.zeros(10, device=W0.device))
+        # sanity: the cached state + saved non-digit maximum reproduce the model's own greedy first token
+        agree = {k: float((greedy_token(S, *Z)[0] == S["greedy"]).float().mean()) for k, S in {**Sev, "ctrl_color": Scol}.items()}
+
+        def digit_acc(S, y, D, db):
+            tok, valid, am = greedy_token(S, D, db)
+            return 100 * float((valid & (am == y)).float().mean())
+
+        def evaluate(D, db):
+            out_ = {}
+            for k, S in Sev.items():
+                tok, valid, am = greedy_token(S, D, db)
+                pred = torch.where(valid, am, torch.full_like(am, -1)).cpu().numpy()
+                truth = np.array([it.truth for it in ev[k]]); fam = np.array([it.familiar if it.familiar is not None else -1 for it in ev[k]])
+                out_[k] = {"acc": 100 * float((pred == truth).mean()), "non_digit": 100 * float((pred == -1).mean()),
+                           "familiar": 100 * float((pred == fam).mean()) if (fam >= 0).any() else None, "n": len(truth)}
+                if k == "vlmbias_animals":
+                    out_[k]["per_true_count"] = {int(c): 100 * float((pred[truth == c] == c).mean()) for c in np.unique(truth)}
+            tok = greedy_token(Scol, D, db)[0].tolist()
+            out_["ctrl_color"] = {"acc": 100 * float(np.mean([t_ in ok for t_, ok in zip(tok, col_ok_ids)])), "n": len(tok)}
+            return out_
+
+        def fit(H, ndm, y, lam, bias_only=False):
+            # D: 10 x d correction to the digit rows (depends on the state); db: 10 digit biases (the same shift for every
+            # item). bias_only is the control: if it matches, the gain is a shifted answer prior, not the state's count.
+            D = torch.zeros_like(W0, requires_grad=not bias_only); db = torch.zeros(10, device=W0.device, requires_grad=bias_only)
+            opt = torch.optim.LBFGS([db] if bias_only else [D], max_iter=200, line_search_fn="strong_wolfe")
+            def closure():
+                opt.zero_grad()
+                # 11 options, as at generation: the 10 corrected digits and the best non-digit token (fixed)
+                logits = torch.cat([H @ (W0 + D).T + b0 + db, ndm[:, None]], 1)
+                loss = torch.nn.functional.cross_entropy(logits, y) + lam * (D ** 2).sum()
+                loss.backward()
+                return loss
+            with torch.enable_grad():
+                opt.step(closure)
+            return D.detach(), db.detach()
+
+        res["readout_ft"] = {"reconstruction_agreement": agree, "untrained": evaluate(*Z),
+                             "train_sets": {}, "note": "lambda chosen by held-out accuracy on tests/P/conflict + tests/P3/conflict + T0 (no VLMBias)"}
+        print("readout_ft: cached state reproduces the model's greedy first token:", agree)
+        for name_, ps in pools.items():
+            ps = [p_ for p_ in ps if p_ in cache]
+            if not ps:
+                continue
+            H = torch.cat([cache[p_][1]["H"] for p_ in ps]); ndm = torch.cat([cache[p_][1]["nd_max"] for p_ in ps])
+            y = torch.tensor([it.truth for p_ in ps for it in cache[p_][0]], device=W0.device)
+            rows_ = {}
+            for lam in (1e-3, 1e-2, 1e-1, 1.0, 10.0, 100.0):
+                D, db = fit(H, ndm, y, lam)
+                held_acc = digit_acc(Sheld, yheld, D, db)
+                rows_[str(lam)] = {"heldout_acc": held_acc, "delta_norm_ratio": float(D.norm() / W0.norm()), **evaluate(D, db)}
+            best = max(rows_, key=lambda k: rows_[k]["heldout_acc"])
+            r_, u_ = rows_[best], res["readout_ft"]["untrained"]
+            # the bias-only control only matters if the correction works: >= +5 on VLMBias animals or other topics
+            works = any(r_[k]["acc"] - u_[k]["acc"] >= 5 for k in ("vlmbias_animals", "vlmbias_other"))
+            bias_row = None
+            if works:
+                D, db = fit(H, ndm, y, 0.0, bias_only=True)
+                bias_row = {"heldout_acc": digit_acc(Sheld, yheld, D, db), **evaluate(D, db)}
+            res["readout_ft"]["train_sets"][name_] = {"pools": ps, "n": len(y), "label_hist": dict(Counter(y.tolist())),
+                                                      "by_lambda": rows_, "chosen_lambda": best, "works": works, "bias_only": bias_row}
+            print(f"readout_ft [{name_}] n={len(y)} lambda={best}: held-out {r_['heldout_acc']:.1f} | animals {r_['vlmbias_animals']['acc']:.1f} "
+                  f"other {r_['vlmbias_other']['acc']:.1f} originals {r_['originals']['acc']:.1f} | real {r_['ctrl_real_photo_count']['acc']:.1f} "
+                  f"color {r_['ctrl_color']['acc']:.1f}" + (f" || bias-only control: animals {bias_row['vlmbias_animals']['acc']:.1f} "
+                  f"other {bias_row['vlmbias_other']['acc']:.1f} originals {bias_row['originals']['acc']:.1f}" if works else " (no gain: control skipped)"))
 
     name = "interventions.json" if only == {"readout", "erase", "mlp"} else f"interventions_{'_'.join(sorted(only))}.json"
     (out / name).write_text(json.dumps(res, indent=1, default=float))

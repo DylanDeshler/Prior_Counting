@@ -126,7 +126,7 @@ Qwen2.5-VL points use pixels.
 Read §3.0 first: results grouped by hypothesis, with strategies and datasets in separate sections and
 descriptive names. §3.1 onward is the chronological log (run ids, details, corrections) it summarizes.
 
-### 3.0 Results by hypothesis (updated 2026-11-10)
+### 3.0 Results by hypothesis (updated 2026-11-24)
 
 **How the question evolved.** Each result set the next step:
 1. *Does the model have a count prior?* Yes: 12.7% on edited VLMBias images vs 96.9% on the originals.
@@ -141,8 +141,11 @@ descriptive names. §3.1 onward is the chronological log (run ids, details, corr
    count is lost is open.
 9. *Training only the late layers (16-31) fixes the decision.* Rejected: worse than all-layer training on
    every measure.
-10. *The model never forms the true count.* Rejected for animals: the image tokens hold it (94%), it reaches the
-    answer position by layer ~16, and the last layers overwrite it with the familiar count.
+10. *The model never forms the true count.* Rejected for animals: the image tokens hold it (94%) and it reaches the
+    answer position. Revised 2026-11-24 (step 18, in-distribution probe): it is never erased either. A linear probe
+    trained on VLMBias subjects and tested on held-out subjects reads 3 vs 5 legs at 99-100% (balanced) from layer
+    10 to 26 and 94% at the final state, while the model answers 0%. The familiar count out-votes it at the digit
+    readout; "the last layers overwrite it" was wrong.
 11. *One steering direction fixes it.* No effect at <= 0.2x the state norm; a 0.1x-10x sweep (plus reversed) is
     queued after RL from the pointing prompt.
 12. *Per-item diagnosis (built 2026-11-23):* per-item diagnosis (`tools/diagnose_items.py`) on ~30 animal + ~30 other-topic
@@ -174,25 +177,83 @@ descriptive names. §3.1 onward is the chronological log (run ids, details, corr
     position). Rejected: <= 0.3x no effect; ~1x removes the familiar answer (animals: familiar 97 -> 2-61%) but the
     true count barely appears (<= 26%) and originals fall 91 -> 25-54%; >= 3x the model stops answering with a number.
     Steering the leg-trained model makes it worse in both directions.
-17. *RL from the pointing prompt*: failed at startup (ms-swift GRPO needs `msgspec`, not in the SFT install);
-    `tools/train_rl.sh` now installs it. Rerun with weights count 1.0 / point F1 1.0 / consistency 0.2: over
-    steps 1-30 point F1 rose 0.36 -> 0.51 but count accuracy only 0.41 -> 0.47 (sampled, T=1; noise ~0.05),
-    KL 0.006. Equal weights let the model earn reward by placing points better on legs it already sees.
-    Restarted with 1.0 / 0.2 / 0.1 (2026-11-24); ~40 s/step, 200 steps ~2.2 h.
-18. *Queued next (2026-11-24), all aimed at the diagnosed mechanism or at the "only its own category" problem:*
-    - `tools/interventions.py` (inference only, untrained model, forced direct answers): (1) answer from a mid-layer
-      count probe at the answer position (class-balanced over counts 0-9 from leg edits, natural legs, synthetic
-      families; held-out per-count accuracy and a shuffled-label control; layer chosen on held-out non-VLMBias data;
-      shortcut checks: 3- and 5-legged animals separately, and the unedited originals must read 4); (2) LEACE erasure
-      of the familiar count (fit on counterfactuals so familiar != true; checks that the familiar count becomes
-      undecodable while the true count stays decodable) at layer 12/16/20/24 or all four; (3) scaling the MLPs of
-      layers 27-30 by 0.75-0. Every condition is scored on VLMBias, the originals, and non-bias controls (synthetic
-      canonicals, real-photo counting, visible legs, color questions).
+17. *RL (GRPO) from the pointing prompt makes the model override the prior* (rewards: correct total 1.0, point F1
+    0.2, list length = total 0.1; 200 steps x 8 prompts x 8 completions on animal-leg edits v2; a first try with
+    equal count/point weights was stopped at step 30 because point F1 rose 3x faster than count accuracy).
+    Rejected: it improves counting in general but not the bias. Paired against the untrained pointing prompt on
+    the same items: VLMBias animals 78.7 -> 82.4 (p = 0.03), other topics 24.0 -> 23.9 (paired subset 29.4 -> 30.3,
+    p = 0.6), counting originals 79.1 -> 83.4 (borderline). Held-out real-photo leg edits get MORE biased: removed
+    legs (truth 3) 26 -> 15% (p = 0.009; "4" answers 57 -> 78%), added legs 26 -> 30% (n.s.), null edits 89 -> 95%.
+    Gains are on ordinary counting: synthetic families canonical 71.5 -> 83.1 and edited 58.7 -> 69.8 (both
+    p < 1e-4), real-photo objects 46.2 -> 48.5 (p = 0.001), point F1 on synthetic 47 -> 55. RL learned "more
+    legs" from the add-heavy training data (two added-leg edits per removal), not "look before answering".
+    Note: the latest runs (RL, mixed-format, neutral, real-count, real-mixed) were scored on a newer VLMBias
+    export with different item ids; its 1,992 counting items and 458 originals are identical in question,
+    answer and image size, so the comparisons hold (only some illusion yes/no prompts were reworded).
+18. *Inference-time interventions on the untrained model* (`tools/interventions.py`, forced direct answers;
+    untrained: animals 0%, other topics 10.3%, originals 90.9%; scored on VLMBias, originals and non-bias controls).
+    - *Read the answer from a count probe trained off VLMBias* (leg edits, natural legs, synthetic families;
+      class-balanced): fails the shortcut check. Layer 22 reads animals 83% (3 legs 100%, 5 legs 77%) but other
+      topics 9% and the unedited originals only 32% (it reads "edited / unusual", not the count).
+    - *Probe trained in distribution* (VLMBias split by subject: 267 subjects, 972 train / 874 test items; controls:
+      majority label per topic, labels shuffled within topic; layer chosen by 2-fold CV on the training half):
+      edited animals 3 vs 5 balanced 99-100% at layers 10-26 (controls 50%), unedited animals read 4 at 98-100%
+      (layers 16-22), edited other topics 57% at layer 22-24 (majority 43%, shuffled 36%; the model's own direct
+      answer 13%). CV picks layer 32: balanced 94% on animals, 50% on other topics. The true count is linearly
+      present at the answer position for animals and partly for other topics; the readout ignores it. Whether it
+      is stored as "4 legs, one missing" or as "3" doesn't matter: familiar count +/- the edit is the right answer,
+      and how a person would get it. It needs VLMBias labels, so it is a diagnostic, not a fix. Off VLMBias (probe
+      trained on legs + synthetic), the same final state gives animals 44% (3 legs 88%, 5 legs 29%), other topics
+      14%, originals 42%: a fresh readout trained elsewhere doesn't transfer.
+    - *Erase the familiar count (LEACE, rank 10 = 11 familiar classes, fit on 1,200 synthetic + leg counterfactuals
+      at text positions)* at layer 12, 16, 20, 24 or all four: no effect. Animals stay at 0-0.8% (familiar answer
+      97 -> 86% with all four), other topics 7.8-12.8%; originals 85-90%, color 87-94%. The decodability check was
+      void (held-out split unshuffled, all familiar = 4; fixed for reruns). Linear erasure fit off VLMBias does
+      not remove what drives the answer, or does not transfer to VLMBias text states.
+    - *Scale the MLPs of layers 27-30* (where attribution says the familiar count is written) by 0.75 / 0.5 /
+      0.25 / 0: no effect, even at 0 (animals 0-0.3%, familiar 97-99%; other topics 9.6-12.8%). Controls barely
+      move (real-photo counting 42.5 -> 34 at 0, digit probability 0.92). Attribution is not necessity: other
+      components produce the same answer when these are removed.
+    Together: the true count is present; the familiar count is produced redundantly. No single layer, direction
+    or block carries the prior, which fits fine-tuning working only on the trained category.
+19. *A shared "override the prior" component in weight space, to write in directly* (`tools/weights/analyze_adapters.py`,
+    15 trained adapters, CPU only, from the LoRA factors; `reports/weights/`). Rejected as a transplant target: weight
+    similarity follows output format and data source, not whether an adapter fixed the bias. The two leg-edit v2 fixes
+    (point lists, animals 90.5; numbers, 96.5) have cosine 0.10 between their updates, below the gray-image control vs
+    synthetic numbers (0.17). Same data, different format: 0.49-0.77 within leg point-list adapters, 0.60 synthetic
+    conflict vs neutral; across categories 0.10-0.36. Natural legs (animals 9%) vs leg edits v2 (90.5%): 0.53, so about
+    half of v2's update is shared with a model that fails on VLMBias. Every adapter spreads its update over all 32
+    layers (~3% each; numbers lean early, leg/real point lists lean to layers 16-30); ~10 of 16 directions hold 90% of
+    a module's update. RL's update is tiny (norm 0.49 vs 4-8) and unrelated to all others (cosine <= 0.05). Seed-0
+    confound negligible (gray-image control vs other data ~0.01). Caveat: similar functions can sit in different
+    weights. Candidates written directly in weight space (`tools/weights/compose_adapter.py`, exact from the factors),
+    queued as `composed <name>` (revised 2026-11-25 after the local search, §3.2n): leg edits v2 re-merged as is
+    (checks the merge path against the trained result), then the local winners as full evals: leg + synthetic number
+    adapters summed (x1; and legs without layers 24-31 + synthetic x1.25), and the same two sums built from the
+    point-list adapters. Dropped: v2 minus natural legs, v2 x2, v2 on / without layers 14-19 (answered or made moot
+    by the local rounds).
+20. *Queued next (2026-11-24):*
+    - (Dropped from the queue 2026-11-25: the local round 3 in §3.2n tested the same readout rewrite and it did not
+      transfer, not even leg photos -> VLMBias animals. The `readout_ft` part stays in tools/interventions.py.)
+      Readout-only training (`interventions base readout_ft`): the model frozen; only a correction to lm_head's 10
+      digit rows is trained (starts at zero = the untrained model; L2 on the correction, strength chosen on held-out
+      non-VLMBias data; no bias term, as lm_head has none), on natural canonical + edited mixes: leg data (other topics
+      held out), v3 non-leg parts (animals held out), synthetic, all. Graded like greedy decoding of the first token: a
+      digit counts only if it beats the best non-digit token over the full vocabulary (training uses the same 11
+      options); a color answer only if the right color token beats every token. Control, run only if the correction
+      gains >= 5 on VLMBias: 10 digit biases alone (a flat
+      shift of the answer prior; a real gain must beat it). Tests
+      whether the final layer's true-count information can be read out beyond the trained category, which the
+      from-scratch, class-balanced probe above could not.
     - v3 part data (`parts.build_v3`, CPU): edit pairs for wheels (bicycle, motorbike, car), bird wings, person arms,
       ears, horns; arms `part3-nonanimal-point` (no animals at all), `part3-noleg-point` (no legs), `part3-all-point`.
       Animal legs are held out, so VLMBias animals and tests/P test transfer to an unseen part.
+      Builder fixes before the run: an added part must touch its object (a floating arm looked like the null
+      edit), and an object's second add job must use a different part or side (it often repeated the first).
     - RL from the pointing prompt on the v3 non-animal data (`rl base part3-nonanimal-point`): does RL generalize to a
-      held-out category where training on that category's own data was needed before?
+      held-out category where training on that category's own data was needed before? v3 has about as many
+      removals as additions, so it also tests whether step 17's "more legs" shift came from the add-heavy mix.
+      Rollouts now use colocated vLLM in a separate env (HF generate fallback).
 
 
 Baseline for every comparison: the untrained model with the pointing prompt. "Other topics" = VLMBias
@@ -206,6 +267,10 @@ without the animal topic (the leg data trains on animals, so this is the transfe
 - *Output format, same data:* number targets keep originals higher (86-92 vs 72-79) and learn the trained
   category as well (animals: synthetic 13 vs 40, legs v1 68 vs 63, legs v2 96.5 vs 90.5); point-list targets
   add +10-14 on other topics with leg data (29.5 vs 15.8, 26.3 vs 16.4), never beyond the de-bias prompt (26.3).
+- *RL (GRPO) vs supervised training, same leg edits v2, pointing prompt:* RL from the untrained model: animals
+  82.4 (vs 78.7 untrained, p = 0.03; SFT 90.5), other topics 23.9 (24.0; SFT 26.3), originals 83.4 (79.1; SFT
+  78.5); held-out removed-leg photos worse (26 -> 15%). Better ordinary counting (synthetic +11, real photos +2),
+  no bias override.
 - *Which layers are trained, same data (leg edits v2, point lists):* all layers vs layers 16-31 only: own
   five-leg edits 59 vs 30, animals 90.5 vs 82.6, other topics 26.3 vs 20.7 (below the pointing prompt),
   originals 78.5 vs 62.0 (late-only vs all: animals 27 fixed / 70 broken, other 125 / 205, both p < 1e-4).
@@ -229,6 +294,11 @@ without the animal topic (the leg data trains on animals, so this is the transfe
   answers 0% correctly. The leg-trained model keeps the true count longer (94-96% at layers 20-28) before it also
   drops. Caveats: held-out probe accuracy 0.52-0.71; held-out five-leg edits n = 20 (image probe reads 5 on ~55%);
   no clear count signal for other topics (animals-only finding). Tension: LoRA on layers 16-31 alone did worse.
+  Revised 2026-11-24: the "familiar at the end" reading came from a probe trained off VLMBias, which also failed
+  the originals check. Trained on VLMBias subjects (held-out subjects tested) the answer-position probe reads 3 vs
+  5 legs at 99-100% from layer 10 and still 94% at the final state; other topics 50-57% (majority 43%).
+- Interventions (untrained, direct answers): LEACE erasure of the familiar count at layers 12-24, and zeroing the
+  MLPs of layers 27-30, leave animals at 0-1% and other topics at 8-13%. The prior is produced redundantly.
 - Steering, round 1: a true-vs-familiar direction (226 vs 452 answers on synthetic + leg counterfactuals) added
   at layer 12/16/20/24 at 0.05-0.2x the state norm, answer position only: no effect (animals 0%, other 10-12%,
   originals 90-93%). Round 2 queued: 0.1x to 10x the state norm plus -1x (reversed, sanity check), at every
@@ -695,6 +765,104 @@ not output 5 for an animal; held-out accuracy was also low (0.43-0.53 image toke
 position, rising with depth). Fixed (`probe_version` 2): trained on the v2 leg edits (many 3- and 5-legged
 animals) + synthetic pairs, held-out on tests/P/conflict + T0, with a direct readout of whether the probe
 reads 5 on held-out five-leg edits (where the base never answers 5). Re-probes of base and part2 queued.
+
+### 3.2m RL from the pointing prompt, interventions, in-distribution probe (2026-11-24)
+
+Files: `results/base-pointT-grpo-ckpt200-merged+pointT_*`, `reports/interventions/Qwen3.5-4B/`
+(`interventions.json`, `interventions_readout_iid.json`, figures in `index.html`). Paired tests are McNemar on
+the same items (VLMBias items matched across the two export versions on topic, number, title, size, answers).
+
+| RL vs untrained, pointing prompt | untrained | RL | paired |
+|---|---|---|---|
+| VLMBias animals (n = 540 paired) | 78.7 | 82.4 | lost 30 / gained 50, p = 0.03 |
+| VLMBias other topics (all / paired 660) | 24.0 / 29.4 | 23.9 / 30.3 | p = 0.6 |
+| Counting originals | 79.1 | 83.4 | borderline |
+| Held-out leg edits: removed leg (n = 126) | 26.2 | 15.1 | p = 0.009; "4" 57 -> 78% |
+| Held-out leg edits: added leg (n = 96) | 26.0 | 30.2 | p = 0.5 |
+| Held-out leg edits: null edit (n = 222) | 88.7 | 94.6 | p = 0.007 |
+| Synthetic families: canonical / edited (n = 1,000 each) | 71.5 / 58.7 | 83.1 / 69.8 | p < 1e-4 |
+| Real-photo object counting (n = 1,754) | 46.2 | 48.5 | p = 0.001 |
+| Visible legs, natural photos (n = 400) | 57.2 | 57.0 | p = 1 |
+
+| Intervention (untrained, direct answer) | animals | other topics | originals | real count | color |
+|---|---|---|---|---|---|
+| none | 0.0 | 10.3 | 90.9 | 42.5 | 95.0 |
+| LEACE familiar-count erasure, L12 / L16 / L20 / L24 | 0.0 | 12.8 / 12.0 / 7.8 / 11.3 | 86-90 | 40-43 | 88-94 |
+| LEACE at all four layers | 0.8 | 10.7 | 85.1 | 40.5 | 89.0 |
+| MLPs of layers 27-30 x 0.75 / 0.5 / 0.25 / 0 | 0-0.3 | 10.3 / 9.6 / 12.8 / 9.9 | 90-92 | 42 / 44 / 41 / 34 | 94-96 |
+
+In-distribution probe (answer position, held-out subjects), by layer: edited animals 3-vs-5 balanced 84% (L4),
+100% (L10), 99-100% (L12-26), 94% (L32); unedited animals 73% (L4), 93% (L10), 98-100% (L16-22), 91% (L32);
+edited other topics 34% (L4), 38% (L16), 57% (L22-24), 50% (L32). Majority label per topic: 50% balanced /
+68% / 43%; labels shuffled within topic: 47-56% / 41-68% / 25-38%. The model's own answer: 0% / 100% / 13%.
+
+### 3.2n Local weight-editing search (2026-11-24, evening; Mac, GPU busy)
+
+Iterating on edits written directly into Qwen3.5-4B's weights, scored locally (MPS, forced direct answer, one
+forward pass per item, ~0.36 s; `tools/weights/local_lab.py`, round scripts in `tools/weights/rounds/`). Proxy sets:
+VLMBias counting items split by SUBJECT into dev / test halves (dev: 60 animals, 120 other topics, 72 originals;
+test held back), real-photo controls (44 held-out non-leg part edits, 15 natural visible legs) and, from round 3,
+80 rendered pairs from held-out synthetic families (built locally with the real generator). Score: dev other topics
+(the categories no leg fix reached); guardrail: dev originals within 5 points of the untrained model; kept = valid
+and >= 2.5 points (3 items) over the best so far. Every experiment is logged in `reports/weights/LOCAL_LOG.md` with
+the chart `reports/weights/local_progress.png` (autoresearch style: score per experiment, best-so-far line).
+The proxy matches the full eval: untrained animals 0 / other 9.2 / originals 88.9; leg edits v2 (numbers) animals 95.
+
+Rounds:
+1. *Where does the leg fix live?* Scale, layer blocks and module types of the leg-edit v2 number adapter.
+2. *Adapter arithmetic:* each category's fix alone and summed (legs + synthetic + real-photo counting).
+3. *Readout rewrite:* only lm_head's digit rows, fit on legs / non-leg parts / synthetic (no VLMBias).
+4. *Direct low-rank write:* one rank-k step along the gradient of "answer the true count" (legs + parts + synthetic)
+   on the MLP output projections of layers 14-19 or 24-30, step size chosen on held-out non-VLMBias items.
+
+Results so far (dev sets; other / animals / originals; untrained 9.2 / 0 / 88.9):
+- R1, leg-edit v2 number adapter: as trained 10.8 / 95.0 / 84.7. x1.5 and x2 break the originals (69, 58) for at most
+  14 on other topics. No layer block alone fixes animals (0-7: 8%, 8-15: 17%, 16-23 / 24-31 / 14-19: 0%); dropping a
+  block keeps 40% (8-15), 77% (0-7), 82-83% (16-23, 24-31, 14-19): the fix is spread over early-to-mid layers, and
+  the layers patching pointed at (14-19) are not where the weights that matter are. Dropping layers 24-31 keeps
+  animals at 82% and lifts other topics to 15.0 and originals to 91.7: the late layers of the fix only cost.
+  MLPs alone carry the most (animals 43%); attention or linear attention alone ~0-8%. The leg fix lifts held-out
+  real-photo non-leg part edits (wheels, arms, ears) 50 -> 75 but not VLMBias's drawn topics.
+- R2, adapter arithmetic: synthetic numbers alone 24.2 / 23.3 / 88.9 (matches the full eval, 23.6); real-photo
+  numbers 17.5 / 18.3 / 73.6 (breaks originals and non-leg parts, 16%). **Legs v2 + synthetic, both x1: 33.3 / 95.0
+  / 84.7**: more than additive (11 and 24 alone). Adding real photos: 35.0 but originals 69 (invalid). Synthetic x1.5
+  alone: 33.3 / 26.7 / 87.5. Gray-image control alone: 19.2 on other topics but originals 76 (invalid).
+- R3, readout rewrite (only lm_head's 10 digit rows; cached final states; scored like greedy decoding, the cached
+  untrained run reproduces the live one exactly): fit on legs 6.7 / 0 / 84.7; on non-leg parts 15.8 / 6.7 / 90.3
+  (tiny change, |D| = 2% of the rows); on synthetic 13.3 / 0 / 87.5; on all three 10.8 / 8.3 / 91.7. Even the
+  in-category case (Pascal leg photos -> VLMBias animals) stays at 0%. The final state carries the true count in a
+  form a readout trained on VLMBias finds (94%) but one trained on other images does not: readout-only edits do not
+  transfer; fixes have to act upstream (as the adapter sums do). Predicts the queued GPU `readout_ft` job.
+- R4, direct low-rank gradient write (one rank-1 or rank-4 step on down_proj L14-19 along the gradient of true-count
+  cross-entropy over 244 legs / parts / synthetic items): harmful even at the smallest size tried (0.2% of |W|):
+  5.8 / 28.3 / 68.1 (rank 1), 1.7 / 28.3 / 66.7 (rank 4); held-out non-VLMBias accuracy also fell. One big step
+  overshoots; a single gradient direction is not a usable fix. On down_proj L24-30 (resumed at low priority,
+  2 threads): at 0.2% of |W| the margins shrink toward zero (animals -6.5 -> -0.6) by flattening all digit logits,
+  8.3 / 15.0 / 81.9 (rank 1; invalid); at >= 0.5% the model answers one digit for everything (held-out 4.8%).
+- R5, leg fix without late layers, amplified: L0-23 x1 15.0 / 81.7 / 91.7; x1.5 15.8 / 86.7 / 80.6 (invalid); x2
+  15.8 / 65.0 / 65.3; L0-15 x1 13.3 / 60.0 / 93.1, x1.5 15.0 / 65.0 / 86.1. The leg fix caps at ~15 on other topics
+  however it is sliced or scaled, and amplifying it breaks the originals and natural visible-leg counting (60 -> 13-
+  20%). Leg L0-23 x1.5 + synthetic L0-23: 26.7 / 90.0 / 72.2 (invalid). The other-topics gain comes from the
+  synthetic fix; the leg fix adds to it only in combination.
+- R6, legs + synthetic sweep (leg fix L0-23 = without its late layers): synthetic x1.0 30.8 / 93.3 / 87.5;
+  **x1.25 35.0 / 93.3 / 87.5** (best balance: originals well inside the guardrail; visible legs 73, held-out
+  synthetic families 90, non-leg parts 73, all above untrained); x1.5 39.2 / 93.3 / 81.9 and x1.75 37.5 / 77.8
+  (just past the guardrail). Synthetic restricted to L0-23 is no better (x1.25 34.2 / 87.5; x1.5 38.3 / 79.2). The
+  full leg fix + synthetic x1.5: 37.5 / 93.3 / 80.6. Other topics rise with the synthetic weight while originals
+  fall: the trade-off sits at x1.25-1.5.
+- R7, held-back TEST half (subjects never used in the search; other / animals / originals): untrained 10.8 / 0 / 90.0;
+  leg fix 20.8 / 96.7 / 73.8; synthetic fix 28.3 / 15.0 / 93.8; legs + synthetic x1 31.7 / 95.0 / 81.2; legs L0-23 +
+  synthetic x1.25 30.0 / 93.3 / 82.5. The other-topics gain holds (+19-21, about 3x), animals hold, but the originals
+  cost is larger than on dev (-7.5 to -9 vs -1.4 to -4): the dev guardrail was flattered by selection. The cost comes
+  from the leg adapter (alone: originals 73.8); the synthetic adapter alone RAISES originals (93.8).
+
+**Conclusions (local search, 53 experiments):** (1) No hand-located or gradient-derived direct write (layer slices,
+readout rewrite, one low-rank gradient step) fixes the bias beyond its category; readout-only edits do not transfer
+at all. (2) The best edit is arithmetic on trained fixes: leg fix + synthetic fix triples accuracy on VLMBias topics
+neither was trained on (10.8 -> 30-32 on the test half) with animals at 93-95, more than either alone, at a cost of
+~8 points on unedited originals that comes from the leg adapter. (3) Next: the full eval (generation, all sets) of
+the summed adapters on the GPU, and a leg fix that does not cost originals (e.g. trained with more canonical items),
+since the synthetic part already improves them.
 
 ### 3.2b Base model on a small preview of the generated data (Oct 6, n ≈ 8 per cell, before later fixes)
 

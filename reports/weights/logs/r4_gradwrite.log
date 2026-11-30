@@ -1,0 +1,21 @@
+W1125 12:50:25.545000 75901 torch/distributed/elastic/multiprocessing/redirects.py:35] NOTE: Redirects are currently not supported in MacOs.
+Loading weights:   0%|          | 0/723 [00:00<?, ?it/s]Loading weights:   0%|          | 3/723 [00:00<01:19,  9.05it/s]Loading weights:   5%|▍         | 34/723 [00:00<00:07, 88.19it/s]Loading weights:   7%|▋         | 53/723 [00:00<00:06, 97.62it/s]Loading weights:  12%|█▏        | 84/723 [00:00<00:04, 146.11it/s]Loading weights:  16%|█▌        | 116/723 [00:00<00:03, 173.84it/s]Loading weights:  19%|█▉        | 137/723 [00:01<00:03, 177.02it/s]Loading weights:  22%|██▏       | 157/723 [00:01<00:04, 136.93it/s]Loading weights:  24%|██▍       | 176/723 [00:01<00:05, 108.48it/s]Loading weights:  28%|██▊       | 201/723 [00:01<00:03, 131.27it/s]Loading weights:  33%|███▎      | 239/723 [00:01<00:03, 156.52it/s]Loading weights:  36%|███▌      | 257/723 [00:01<00:02, 160.67it/s]Loading weights:  38%|███▊      | 275/723 [00:02<00:03, 126.02it/s]Loading weights:  41%|████      | 293/723 [00:02<00:03, 130.72it/s]Loading weights:  46%|████▌     | 330/723 [00:02<00:02, 177.75it/s]Loading weights:  49%|████▊     | 351/723 [00:02<00:02, 179.92it/s]Loading weights:  51%|█████▏    | 371/723 [00:02<00:02, 174.68it/s]Loading weights:  55%|█████▍    | 395/723 [00:02<00:02, 147.96it/s]Loading weights:  57%|█████▋    | 412/723 [00:03<00:02, 120.98it/s]Loading weights: 100%|██████████| 723/723 [00:03<00:00, 236.61it/s]
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+sets: {'test_other': 120, 'dev_other': 120, 'test_animals': 60, 'dev_animals': 60, 'dev_originals': 72, 'test_originals': 80, 'ctrl_nonleg_parts': 44, 'ctrl_visible_legs': 15, 'ctrl_synthetic_heldout': 80}
+train 244 held 62
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+gradient L24-30: 146s
+  L24-30 k=1 rho=0.002: held-out 83.9
+  L24-30 k=1 rho=0.005: held-out 4.8
+  L24-30 k=1 rho=0.01: held-out 4.8
+  L24-30 k=1 rho=0.02: held-out 4.8
+  L24-30 k=1 rho=0.04: held-out 4.8
+[ 157s] grad write MLP L24-30 rank 1               other   8.3 (m -0.55) | animals  15.0 (m -0.58) | originals  81.9 | ctrl_nonleg_parts  52.3 (m +0.00) | ctrl_visible_legs  66.7 | ctrl_synthetic_heldout  78.8 (m +0.71)
+  L24-30 k=4 rho=0.002: held-out 82.3
+  L24-30 k=4 rho=0.005: held-out 4.8
+  L24-30 k=4 rho=0.01: held-out 4.8
+  L24-30 k=4 rho=0.02: held-out 4.8
+  L24-30 k=4 rho=0.04: held-out 4.8
+[ 160s] grad write MLP L24-30 rank 4               other   6.7 (m -0.57) | animals  16.7 (m -0.65) | originals  81.9 | ctrl_nonleg_parts  52.3 (m +0.01) | ctrl_visible_legs  66.7 | ctrl_synthetic_heldout  78.8 (m +0.68)
+38 experiments; best valid score 33.3 (untrained 9.2); wrote /Users/dylan.d/Documents/research/vlm/reports/weights/local_progress.png, LOCAL_LOG.md

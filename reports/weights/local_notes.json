@@ -1,0 +1,20 @@
+{
+ "base": "untrained model (reference)",
+ "v2n x1.0": "R1 locate: the leg-edit v2 number adapter as trained (in-category fix)",
+ "v2n x0.5": "R1: half strength: is the fix graded?",
+ "v2n x1.5": "R1: amplify the fix: does more of it reach other topics?",
+ "v2n x2.0": "R1: amplify x2",
+ "v2n only L0-7": "R1: keep only layers 0-7 of the adapter",
+ "v2n without L0-7": "R1: drop layers 0-7",
+ "v2n only L8-15": "R1: keep only layers 8-15",
+ "v2n without L8-15": "R1: drop layers 8-15",
+ "v2n only L16-23": "R1: keep only layers 16-23",
+ "v2n without L16-23": "R1: drop layers 16-23",
+ "v2n only L24-31": "R1: keep only layers 24-31",
+ "v2n without L24-31": "R1: drop layers 24-31: animals stay 82%, other topics and originals improve (late layers are dead weight)",
+ "v2n only L14-19": "R1: keep only layers 14-19 (where patching located the fix)",
+ "v2n without L14-19": "R1: drop layers 14-19",
+ "v2n only attention (8 layers)": "R1: keep only the standard-attention modules",
+ "v2n only linear attention": "R1: keep only the linear-attention (Gated DeltaNet) modules",
+ "v2n only MLP": "R1: keep only the MLPs"
+}
