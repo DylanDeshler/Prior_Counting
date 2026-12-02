@@ -232,28 +232,33 @@ descriptive names. §3.1 onward is the chronological log (run ids, details, corr
     adapters summed (x1; and legs without layers 24-31 + synthetic x1.25), and the same two sums built from the
     point-list adapters. Dropped: v2 minus natural legs, v2 x2, v2 on / without layers 14-19 (answered or made moot
     by the local rounds).
-20. *Queued next (2026-11-24):*
-    - (Dropped from the queue 2026-11-25: the local round 3 in §3.2n tested the same readout rewrite and it did not
-      transfer, not even leg photos -> VLMBias animals. The `readout_ft` part stays in tools/interventions.py.)
-      Readout-only training (`interventions base readout_ft`): the model frozen; only a correction to lm_head's 10
-      digit rows is trained (starts at zero = the untrained model; L2 on the correction, strength chosen on held-out
-      non-VLMBias data; no bias term, as lm_head has none), on natural canonical + edited mixes: leg data (other topics
-      held out), v3 non-leg parts (animals held out), synthetic, all. Graded like greedy decoding of the first token: a
-      digit counts only if it beats the best non-digit token over the full vocabulary (training uses the same 11
-      options); a color answer only if the right color token beats every token. Control, run only if the correction
-      gains >= 5 on VLMBias: 10 digit biases alone (a flat
-      shift of the answer prior; a real gain must beat it). Tests
-      whether the final layer's true-count information can be read out beyond the trained category, which the
-      from-scratch, class-balanced probe above could not.
-    - v3 part data (`parts.build_v3`, CPU): edit pairs for wheels (bicycle, motorbike, car), bird wings, person arms,
-      ears, horns; arms `part3-nonanimal-point` (no animals at all), `part3-noleg-point` (no legs), `part3-all-point`.
-      Animal legs are held out, so VLMBias animals and tests/P test transfer to an unseen part.
-      Builder fixes before the run: an added part must touch its object (a floating arm looked like the null
-      edit), and an object's second add job must use a different part or side (it often repeated the first).
-    - RL from the pointing prompt on the v3 non-animal data (`rl base part3-nonanimal-point`): does RL generalize to a
-      held-out category where training on that category's own data was needed before? v3 has about as many
-      removals as additions, so it also tests whether step 17's "more legs" shift came from the add-heavy mix.
-      Rollouts now use colocated vLLM in a separate env (HF generate fallback).
+20. *Training on other parts transfers to a held-out part* (multi-part edits v3: wheels, wings, arms, ears, horns;
+    point lists; plain prompt). Rejected for VLMBias, partial on photos. Animals held out: VLMBias animals 71.8 (no
+    animals) / 69.4 (no legs) vs 78.8 for the untrained pointing prompt; other topics 22.8 / 25.4 (24.0); originals
+    63.2 / 65.0 (79.1). With legs included: animals 92.3, other 26.0, originals 68.7. On held-out real-photo leg edits
+    the no-animal arm lifts edited legs 26.1 -> 41.9 (familiar 58 -> 33) but null edits fall 88.7 -> 60.4: a shift away
+    from the familiar answer, not better counting (mean of the two 57.4 -> 51.2). Own category (held-out non-leg part
+    edits): edited 64-73%.
+21. *RL on a category with balanced add/remove edits avoids the "more legs" shift and transfers* (GRPO from the
+    pointing prompt on non-animal parts, animals held out). Rejected: VLMBias 36.2 (animals 78.0, other topics 20.5,
+    originals 76.7) vs the untrained pointing prompt 39.0 (78.8 / 24.0 / 79.1). Held-out leg edits: edited 26.1 ->
+    43.7 but null edits 88.7 -> 72.5 (mean 57.4 -> 58.1): again a shift, not a gain. RL on legs had gone the other
+    way (edited 21.6, null 94.6): RL moves the decision threshold toward whatever its training answers favour.
+22. *A fix written in weight space* (local search §3.2n, then full GPU evals of the winners; plain prompt). Partly:
+    leg edits v2 + synthetic pairs, number adapters simply added: **VLMBias 44.3, balanced 63.9 (best of any model so
+    far)**, animals 96.0, originals 83.4 (vs 86.5 legs alone, 92.0 synthetic alone), but other topics 24.8: no better
+    than the synthetic adapter alone (23.6) or the untrained pointing prompt (24.0). Per topic the sum takes each
+    adapter's strengths (animals from legs; game boards 44, logos 25 from synthetic) without the synergy the local
+    proxy showed (other 31.7 on its test half): the proxy resized images to 448 px (the eval uses VLMBias's 384 / 768 /
+    1152 px versions), scored a forced one-token answer and used ~120 items per score. Layers 0-23 + synthetic x1.25:
+    43.4 / 63.7, animals 93.2, other 24.6, originals 84.0. The same sums of POINT-LIST adapters fail (VLMBias 39.9 /
+    33.7, originals 68 / 55). The merge path checks out: leg edits v2 re-merged by our script 43.0 vs 43.9 trained
+    (animals 90.3 vs 90.5).
+23. *Queued next (2026-12-02):* the untrained model (plain and pointing prompts) on the held-out non-leg part edits
+    (added to `real-sweep`), then the low-priority tail that the full disk stopped (neutral-mixed merge failed,
+    neutral-count crashed at its first checkpoint; the remaining controls and seeds). Disk: `tools/free_disk.sh`
+    (dry run by default) removes merged composed models, optimizer state of finished runs and uv's cache; composed
+    jobs now delete their merged model after a successful eval.
 
 
 Baseline for every comparison: the untrained model with the pointing prompt. "Other topics" = VLMBias
@@ -271,6 +276,12 @@ without the animal topic (the leg data trains on animals, so this is the transfe
   82.4 (vs 78.7 untrained, p = 0.03; SFT 90.5), other topics 23.9 (24.0; SFT 26.3), originals 83.4 (79.1; SFT
   78.5); held-out removed-leg photos worse (26 -> 15%). Better ordinary counting (synthetic +11, real photos +2),
   no bias override.
+- *RL on non-animal parts (animals held out), pointing prompt:* VLMBias 36.2 (animals 78.0, other 20.5, originals 76.7):
+  below the untrained pointing prompt everywhere; it shifts held-out leg edits away from the familiar answer (edited
+  26 -> 44, null 89 -> 73) without a net gain.
+- *Weight-space arithmetic (trained adapters added, no new training):* leg edits v2 + synthetic, numbers: VLMBias
+  44.3, balanced 63.9 (best so far), animals 96.0, originals 83.4, other topics 24.8 (= synthetic alone, = the
+  untrained pointing prompt). Point-list adapters added: worse than either alone.
 - *Which layers are trained, same data (leg edits v2, point lists):* all layers vs layers 16-31 only: own
   five-leg edits 59 vs 30, animals 90.5 vs 82.6, other topics 26.3 vs 20.7 (below the pointing prompt),
   originals 78.5 vs 62.0 (late-only vs all: animals 27 fixed / 70 broken, other 125 / 205, both p < 1e-4).
@@ -304,6 +315,10 @@ without the animal topic (the leg data trains on animals, so this is the transfe
   originals 90-93%). Round 2 queued: 0.1x to 10x the state norm plus -1x (reversed, sanity check), at every
   text position after the image, recording the probability left on digit tokens as a validity check
   (reports/steer/<model>/text-a-10_1_3_10_30_100/).
+
+- *Multi-part edits v3 (wheels, wings, arms, ears, horns), point lists:* animals held out 71.8 / legs held out 69.4
+  on VLMBias animals (prompt 78.8), other topics 22.8 / 25.4, originals 63-65; with legs included animals 92.3, other
+  26.0, originals 68.7. No transfer to the held-out part beyond the prompt.
 
 **Combined (best of each):** pointing + de-bias prompt (balanced 60.9), leg edits v2 with point lists (best
 overall 43.9, balanced 61.2), leg edits v2 with numbers (best balanced 62.4, animals 96.5, originals 86.5,
@@ -856,7 +871,12 @@ Results so far (dev sets; other / animals / originals; untrained 9.2 / 0 / 88.9)
   cost is larger than on dev (-7.5 to -9 vs -1.4 to -4): the dev guardrail was flattered by selection. The cost comes
   from the leg adapter (alone: originals 73.8); the synthetic adapter alone RAISES originals (93.8).
 
-**Conclusions (local search, 53 experiments):** (1) No hand-located or gradient-derived direct write (layer slices,
+**Full-eval check (2026-12-02, GPU, plain prompt, all items):** the summed adapter's other-topics gain did NOT hold:
+24.8 (vs 23.6 synthetic alone, 24.0 untrained pointing prompt), animals 96.0, originals 83.4, VLMBias 44.3 (best
+balanced, 63.9). The proxy overstated it: 448 px resizing (the eval uses VLMBias's native sizes), a forced one-token
+answer and ~120 items per score. Use the local proxy for screening only; its conclusion (2) below is revised by this.
+
+**Conclusions (local search, 53 experiments; (2) revised above):** (1) No hand-located or gradient-derived direct write (layer slices,
 readout rewrite, one low-rank gradient step) fixes the bias beyond its category; readout-only edits do not transfer
 at all. (2) The best edit is arithmetic on trained fixes: leg fix + synthetic fix triples accuracy on VLMBias topics
 neither was trained on (10.8 -> 30-32 on the test half) with animals at 93-95, more than either alone, at a cost of

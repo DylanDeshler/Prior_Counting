@@ -45,6 +45,15 @@ def display(model):
         if model.endswith(tag):
             base, prompt = model[: -len(tag)], PROMPTS[tag]
             break
+    COMPOSED = {"legsv2-x1": "leg edits v2 (point lists) re-merged as is (merge check)",
+                "legs-plus-synthetic": "leg edits v2 + synthetic pairs, number adapters added",
+                "legsL0-23-plus-synthetic-x1.25": "leg edits v2 (layers 0-23) + synthetic pairs x1.25, number adapters added",
+                "legsP-plus-syntheticP": "leg edits v2 + synthetic pairs, point-list adapters added",
+                "legsP-L0-23-plus-syntheticP-x1.25": "leg edits v2 (layers 0-23) + synthetic pairs x1.25, point-list adapters added"}
+    if base.startswith("composed-"):
+        key = base[len("composed-"):].split("-ckpt")[0]
+        label = "Weight-space edit: " + COMPOSED.get(key, key) + (f"; {prompt}" if prompt else "")
+        return f"{label} ({model})"
     if base.startswith("Qwen3.5-4B"):
         label = "No training, " + (prompt or "plain prompt")
     elif base.startswith("base-pointT-grpo"):

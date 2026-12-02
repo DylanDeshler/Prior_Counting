@@ -38,7 +38,10 @@ def main(results="results"):
         if f.stat().st_size == 0:
             continue
         summ_path = f.with_name(f.name[:-len(".jsonl")] + "_summary.json")
-        old = json.loads(summ_path.read_text()) if summ_path.exists() else {}
+        try:
+            old = json.loads(summ_path.read_text()) if summ_path.exists() else {}
+        except json.JSONDecodeError:  # truncated (e.g. written while the disk was full): rebuild it from the predictions
+            old = {}
         new = rescore(f)
         if "config" in old:
             new["config"] = old["config"]

@@ -11,7 +11,7 @@
 #   train <arm> <format> <seed>      train a LoRA arm, merge, evaluate on the core suite (plain prompts)
 #   eval  <model> <prompt-style>     core suite with a prompt variant; <model> is "base" or a run name
 #                                    (e.g. conflict-point-points-qwen3.5-s0); styles: point, point-total, direct
-#   real-sweep                       real-photo tests (tests/R/count, tests/P/count, tests/P/conflict) for the base
+#   real-sweep                       real-photo tests (tests/R/count, tests/P/count, tests/P/conflict, tests/P3/conflict) for the base
 #                                    model (plain and point-then-total prompts) and every trained arm lacking them
 #   prompt <model> <style>           prompt study: VLMBias main + original only; styles cot, debias, cot-debias,
 #                                    point-debias (answer_parsing.PROMPT_SUFFIXES), or think (thinking mode)
@@ -194,7 +194,7 @@ for job in "${JOBS[@]}"; do
   if [[ "$KIND" == real-sweep ]]; then
     step "real-photo tests for every model that lacks them"
     rc=0; n=0
-    for TEST in R/count P/count P/conflict; do
+    for TEST in R/count P/count P/conflict P3/conflict; do
       [[ -f "$DATA/tests/$TEST/records.jsonl" ]] || continue
       TAG="gen-${TEST/\//-}"
       for spec in "Qwen/Qwen3.5-4B|default|Qwen3.5-4B" "Qwen/Qwen3.5-4B|point-total|Qwen3.5-4B+pointT" \
@@ -322,6 +322,8 @@ for job in "${JOBS[@]}"; do
     fi
     if (( rc == 0 )) && wait_for_gpu 16; then EVAL_GPU_UTIL=$(eval_gpu_util) tools/eval_suite.sh "$DATA" "$MODEL"; rc=$?
     else rc=1; fi
+    # ~9 GB; rebuilt from the recipe if ever needed (the done-check reads results/, not the model)
+    (( rc == 0 )) && (( $(summaries "composed-$A-ckpt1-merged") >= 4 )) && rm -rf "runs/composed-$A"
   elif [[ "$KIND" == train ]]; then
     ARM=$A FMT=$B SEED=$C RUN="${A}-${B}-qwen3.5-s${C}" tag="train $A/$B/s$C"
     LAYERS=""; [[ "${D:-}" == late ]] && { LAYERS=16-31; RUN="$RUN-L16-31"; tag="$tag (LoRA layers 16-31)"; }
