@@ -14,7 +14,8 @@
 #   real-sweep                       real-photo tests (tests/R/count, tests/P/count, tests/P/conflict, tests/P3/conflict) for the base
 #                                    model (plain and point-then-total prompts) and every trained arm lacking them
 #   prompt <model> <style>           prompt study: VLMBias main + original only; styles cot, debias, cot-debias,
-#                                    point-debias (answer_parsing.PROMPT_SUFFIXES), or think (thinking mode)
+#                                    point-debias, describe, scan, alias, flip, defam, point-defam, recount, point-recount
+#                                    (answer_parsing), or think (thinking mode). recount styles need the first-turn results.
 #   rl <start> [arm]                 GRPO (tools/train_rl.sh): "base" = base + point-then-total prompt, or a run name;
 #                                    optional RL data arm (default part2-conflict-point)
 #   interventions <model>            inference-only fixes: mid-layer count readout, LEACE erasure of the familiar count,
@@ -30,6 +31,10 @@
 #                                    compose_recipe <name> (below) is the tools/weights/compose_adapter.py recipe, @<run> = that
 #                                    run's evaluated checkpoint. Composed into composed/<name>/ and merged on the CPU into
 #                                    runs/composed-<name>/v0/checkpoint-1-merged, then the core suite (plain prompts)
+#   adpo <arm>                       image-swap preference training (tools/adpo_train.py; arms: ours = our edit pairs,
+#                                    VLMBias held out; vlmbias = half the VLMBias animal/logo subjects with their originals),
+#                                    merged into runs/adpo-<arm>/v0/checkpoint-1-merged, core suite, merged model deleted
+#   contrast <model>                 prior-subtraction decoding, forced direct answers (tools/prior_contrast.py; "base")
 #   sweep <run>                      overfitting check: accuracy at 25/50/75/100% of training on held-out real
 #                                    photos (real/val) and held-out synthetic families (tools/ckpt_sweep.sh)
 # The real-photo counting pool is built first, on its own (it needs a lot of RAM; running it next to a
@@ -85,6 +90,17 @@ JOBS=(
   "composed legsL0-23-plus-synthetic-x1.25"
   "composed legsP-plus-syntheticP"
   "composed legsP-L0-23-plus-syntheticP-x1.25"
+  "prompt base                                  defam"
+  "prompt base                                  alias"
+  "prompt base                                  flip"
+  "prompt base                                  recount"
+  "prompt base                                  point-recount"
+  "prompt base                                  describe"
+  "prompt base                                  scan"
+  "prompt base                                  point-defam"
+  "contrast base"
+  "adpo  ours"
+  "adpo  vlmbias"
   "rl    base"
   "train part3-nonanimal-point points 0"
   "train part3-noleg-point     points 0"
@@ -324,6 +340,27 @@ for job in "${JOBS[@]}"; do
     else rc=1; fi
     # ~9 GB; rebuilt from the recipe if ever needed (the done-check reads results/, not the model)
     (( rc == 0 )) && (( $(summaries "composed-$A-ckpt1-merged") >= 4 )) && rm -rf "runs/composed-$A"
+  elif [[ "$KIND" == adpo ]]; then
+    tag="adpo $A"; MODEL="runs/adpo-$A/v0/checkpoint-1-merged"
+    (( $(summaries "adpo-$A-ckpt1-merged") >= 4 )) && { STATUS+=("$tag: already done"); continue; }
+    step "$tag"
+    rc=0
+    if [[ ! -f "runs/adpo-$A/v0/checkpoint-final/adapter_model.safetensors" ]]; then
+      if wait_for_gpu "${TRAIN_GPU_GIB:-24}"; then
+        PYTHONNOUSERSITE=1 .venv-swift/bin/python tools/adpo_train.py --data "$DATA" --arm "$A" || rc=1
+      else rc=1; fi
+    fi
+    if (( rc == 0 )) && [[ ! -f "$MODEL/.complete" ]]; then
+      PYTHONNOUSERSITE=1 .venv-swift/bin/python tools/weights/merge_adapter.py "runs/adpo-$A/v0/checkpoint-final" "$MODEL" || rc=1
+    fi
+    if (( rc == 0 )) && wait_for_gpu 16; then EVAL_GPU_UTIL=$(eval_gpu_util) tools/eval_suite.sh "$DATA" "$MODEL"; rc=$?
+    else rc=1; fi
+    (( rc == 0 )) && (( $(summaries "adpo-$A-ckpt1-merged") >= 4 )) && rm -rf "$MODEL"   # the adapter stays
+  elif [[ "$KIND" == contrast ]]; then
+    tag="contrast $A"
+    [[ -f "results/prior_contrast/Qwen3.5-4B/prior_contrast.json" ]] && { STATUS+=("$tag: already done"); continue; }
+    step "$tag"
+    if wait_for_gpu 16; then uv run tools/prior_contrast.py --data "$DATA"; rc=$?; else rc=1; fi
   elif [[ "$KIND" == train ]]; then
     ARM=$A FMT=$B SEED=$C RUN="${A}-${B}-qwen3.5-s${C}" tag="train $A/$B/s$C"
     LAYERS=""; [[ "${D:-}" == late ]] && { LAYERS=16-31; RUN="$RUN-L16-31"; tag="$tag (LoRA layers 16-31)"; }
@@ -337,7 +374,8 @@ for job in "${JOBS[@]}"; do
     else rc=1; fi
   else
     STYLE=$B tag="eval $A +$B"
-    case $STYLE in point) T=+point;; point-total) T=+pointT;; direct) T=+direct;; *) STATUS+=("$tag: unknown style"); continue;; esac
+    case $STYLE in point) T=+point;; point-total) T=+pointT;; direct) T=+direct;; defam) T=+defam;; point-defam) T=+pointTdefam;;
+      *) STATUS+=("$tag: unknown style"); continue;; esac
     if [[ "$A" == base ]]; then MODEL=$BASE NAME="Qwen3.5-4B$T"
     else
       MODEL=$(merged_of "$A")
@@ -363,6 +401,7 @@ printf '  %s\n' "${STATUS[@]}"
 uv run tools/rescore_results.py results >/dev/null 2>&1 || true
 cat results/RESULTS.md
 uv run python tools/results_report.py --data "$DATA" || echo "WARNING: results report failed (results are still in results/)"
+uv run tools/tricks_report.py results reports/tricks || echo "WARNING: tricks report failed"
 echo
 echo "summary: results/RESULTS.md   report: results/report.tar.gz   log: $LOG"
 echo "download: tar czf queue_results.tgz results runs/*/v*/logging.jsonl runs/*/v*/args.json $LOG"

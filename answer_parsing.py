@@ -64,6 +64,13 @@ PROMPT_SUFFIXES = {
                    "about how many this kind of object usually has. Go over the image and number each of the {part} one at "
                    "a time, saying where it is. Check whether anything looks unusual or edited. Then give the total number "
                    "in curly brackets, e.g., {9}."),
+    # describe what is actually there before counting (a visual chain of thought)
+    "describe": (" First describe what you actually see in this image, part by part, as if you had never seen this kind "
+                 "of object before. Then count the {part} one by one and give the total number in curly brackets, e.g., {9}."),
+    # VISER-style sequential scan (arXiv 2506.22146): the eval draws 3 red lines that split the image into 4 bands
+    "scan": (" The image is divided into horizontal bands by thin red lines, numbered 1 to 4 from the top. Go through the "
+             "bands one at a time from top to bottom and count the {part} in each band, then add the band counts and give "
+             "the total number in curly brackets, e.g., {9}."),
     # pointing (point-total) with the de-biasing instruction in front
     "point-debias": (" The image may have been edited, so ignore the usual number for this kind of object. Locate each and "
                      'every one of the {part}: list them as JSON, [{{"point_2d": [x, y], "label": "item"}}, ...], with x '
@@ -71,7 +78,28 @@ PROMPT_SUFFIXES = {
                      "number of items in curly brackets, e.g., Total: {{9}}."),
 }
 STYLE_TAG = {"default": "", "point": "+point", "point-total": "+pointT", "direct": "+direct", "cot": "+cot",
-             "debias": "+debias", "cot-debias": "+cotDebias", "point-debias": "+pointDebias"}
+             "debias": "+debias", "cot-debias": "+cotDebias", "point-debias": "+pointDebias",
+             "defam": "+defam", "point-defam": "+pointTdefam", "alias": "+alias", "flip": "+flip",
+             "describe": "+describe", "scan": "+scan", "recount": "+recount", "point-recount": "+pointTrecount"}
+# Image-side parts of the styles (applied by the eval): upside-down flip, VISER band lines.
+FLIP_STYLES = {"defam", "point-defam", "flip"}
+SCAN_STYLES = {"scan"}
+# Two-turn "look again" (the "Are you sure?" trick): turn 1 is the model's own saved answer under FIRST_TURN[style];
+# turn 2 asks it to recount. Graded on the second answer.
+FIRST_TURN = {"recount": "default", "point-recount": "point-total"}
+RECOUNT_FOLLOWUP = ("Look at the image again. Count each one individually, one at a time, without relying on how many this "
+                    "kind of object usually has. Then give your final answer in curly brackets, e.g., {9}.")
+# Defamiliarization (VLM-Fix, arXiv 2604.12119: "Flip+Alias"): the image is flipped upside down (done by the eval, see
+# DEFAM_STYLES) and the noun that names the familiar object becomes "ITEM", so neither the picture's usual orientation
+# nor the word cues the memorized count. The counted unit (legs, stars, pieces) is kept.
+DEFAM_STYLES = {"defam", "point-defam"}
+_ALIAS = [(re.compile(r"\bthis (animal|flag|board|puzzle|car)\b"), "this ITEM"), (re.compile(r"\bthe left shoe\b"), "the left ITEM")]
+
+
+def defamiliarize(prompt):
+    for rx, rep in _ALIAS:
+        prompt = rx.sub(rep, prompt)
+    return prompt
 _PART = re.compile(r"(?i)\b(?:how many|count the(?: number of)?|number of)\s+([a-z][a-z\- ]*?)\s+"
                    r"(?:are|is|does|do|can|in|on|of|there|visible|appear|have)\b")
 
@@ -85,6 +113,14 @@ def counted_part(prompt):
 def rewrite_prompt(prompt, style):
     if style == "default" or "number in curly brackets" not in prompt:
         return prompt
+    if style in DEFAM_STYLES:
+        return defamiliarize(prompt if style == "defam" else rewrite_prompt(prompt, "point-total"))
+    if style == "alias":
+        return defamiliarize(prompt)
+    if style == "flip":
+        return prompt
+    if style in FIRST_TURN:
+        return rewrite_prompt(prompt, FIRST_TURN[style])
     suffix = PROMPT_SUFFIXES[style]
     if "{part}" in suffix:  # templated styles: fill the noun; literal braces are doubled in the template
         suffix = suffix.replace("{{", "\x00").replace("}}", "\x01").replace("{9}", "\x029").replace("{part}", counted_part(prompt))

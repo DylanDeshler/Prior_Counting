@@ -254,7 +254,33 @@ descriptive names. §3.1 onward is the chronological log (run ids, details, corr
     43.4 / 63.7, animals 93.2, other 24.6, originals 84.0. The same sums of POINT-LIST adapters fail (VLMBias 39.9 /
     33.7, originals 68 / 55). The merge path checks out: leg edits v2 re-merged by our script 43.0 vs 43.9 trained
     (animals 90.3 vs 90.5).
-23. *Queued next (2026-12-02):* the untrained model (plain and pointing prompts) on the held-out non-leg part edits
+23. *Literature review (2026-12-02, `reports/lit_review_2026-12-02.md`):* the "count is present but misaligned"
+    finding is known (2607.09544); per-category transfer failure is the norm (VLM-Fix); nobody has fixed the drawn-
+    graphics topics. Untried directions, ranked: image-swap preference training (A-DPO: same answer, edited vs
+    original image; VLMBias 3 -> 44 on Qwen3-VL-8B, trained on a VLMBias split), defamiliarization (flip + "ITEM"
+    alias), prior-subtraction decoding with a subject-named prior, localize-then-answer.
+24. *Re-centered (2026-12-03) on the project question: is there a cheap trick (the VLM "let's think step by step") that
+    grounds the answer in the image?* So far the pointing prompt is that trick for animals (+79 vs plain) and gives
+    +5.5 on other topics; "think step by step" +2.3 on other topics, 0 on animals; thinking mode 0. Queued first, all on
+    the untrained model, VLMBias main + originals (`prompt` jobs, ~10-45 min each): defamiliarization and its halves
+    (upside down + ITEM; ITEM only; upside down only), "look again" as a second turn after the plain and the pointing
+    answer (the "Are you sure?" trick), describe-then-count, VISER band scan (lines drawn), pointing + defamiliarized;
+    then prior-subtraction decoding; then A-DPO (training) last. `tools/tricks_report.py` (run at the end of every queue)
+    writes `reports/tricks/`: one table of every trick vs the plain and the pointing prompt, paired by item via
+    legacy_ID (old and new exports pair exactly), 95% bootstrap intervals, McNemar p, originals as the guardrail,
+    per-topic heatmap, forest plots vs both baselines.
+25. *Implemented from the review (2026-12-02):*
+    - Image-swap preference training (`tools/adpo_train.py`, queue `adpo ours` / `adpo vlmbias`): LoRA r16, DPO with the
+      answer fixed and the image swapped (edited vs canonical, both directions so originals keep their count), mDPO
+      anchor, reference = LoRA off, beta 0.1, lr 1e-5, 2 epochs, plain `{N}` answers. `ours`: our leg / synthetic /
+      part edit pairs (VLMBias fully held out). `vlmbias`: 648 VLMBias edited-original pairs from 55 animal / logo
+      subjects (the train half by subject hash); flags, chess, boards, grids and the other half of the subjects unseen.
+    - Defamiliarization (`--prompt-style defam` / `point-defam`): image flipped upside down, the object noun replaced
+      by "ITEM"; full eval suite on the untrained model (point F1 is not meaningful under the flip).
+    - Prior-subtraction decoding (`tools/prior_contrast.py`, queue `contrast base`): forced direct answers at native
+      resolution; real-image digit logits minus a prior-only input (no image / 32 px blur / a text description naming
+      the subject, built so it cannot leak the count), strength chosen on held-out non-VLMBias edit pairs.
+26. *Queued next (2026-12-02):* the untrained model (plain and pointing prompts) on the held-out non-leg part edits
     (added to `real-sweep`), then the low-priority tail that the full disk stopped (neutral-mixed merge failed,
     neutral-count crashed at its first checkpoint; the remaining controls and seeds). Disk: `tools/free_disk.sh`
     (dry run by default) removes merged composed models, optimizer state of finished runs and uv's cache; composed

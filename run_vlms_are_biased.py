@@ -86,7 +86,8 @@ import torch
 from datasets import load_dataset
 from tqdm import tqdm
 
-from answer_parsing import STYLE_TAG, extract_answer, matches, rewrite_prompt
+from answer_parsing import (FIRST_TURN, FLIP_STYLES, RECOUNT_FOLLOWUP, SCAN_STYLES, STYLE_TAG, extract_answer, matches,
+                            rewrite_prompt)
 
 DATASET_ID = "anvo25/vlms-are-biased"
 POINT_RE = re.compile(r'"?point_2d"?\s*:\s*\[\s*"?(-?\d+(?:\.\d+)?)"?\s*,\s*"?(-?\d+(?:\.\d+)?)"?\s*\]')
@@ -353,13 +354,38 @@ def has_mtp_weights(model):
 
 
 def build_messages(ex):
-    return [{
+    msgs = [{
         "role": "user",
         "content": [
             {"type": "image", "image": ex["image"].convert("RGB")},
             {"type": "text", "text": ex["prompt"]},
         ],
     }]
+    return msgs + followup_turns(ex)
+
+
+def followup_turns(ex):
+    """Two-turn styles: the saved first answer, then the recount request."""
+    if not ex.get("prev_response"):
+        return []
+    return [{"role": "assistant", "content": ex["prev_response"]},
+            {"role": "user", "content": [{"type": "text", "text": RECOUNT_FOLLOWUP}]}]
+
+
+def draw_bands(img):
+    """VISER overlay: 3 thin red horizontal lines at 1/4, 1/2, 3/4 height, bands numbered 1-4 at the left edge."""
+    from PIL import ImageDraw, ImageFont
+    img = img.copy(); d = ImageDraw.Draw(img); w, h = img.size
+    lw = max(2, h // 250)
+    try:
+        font = ImageFont.load_default(size=max(12, h // 25))
+    except TypeError:
+        font = ImageFont.load_default()
+    for k in (1, 2, 3):
+        y = round(k * h / 4); d.line([(0, y), (w, y)], fill=(255, 0, 0), width=lw)
+    for k in range(4):
+        d.text((4, round(k * h / 4) + 2), str(k + 1), fill=(255, 0, 0), font=font)
+    return img
 
 
 class VLLMBackend:
@@ -413,7 +439,7 @@ class VLLMBackend:
                 {"type": "image_pil", "image_pil": ex["image"].convert("RGB")},
                 {"type": "text", "text": ex["prompt"]},
             ],
-        }] for ex in examples]
+        }] + followup_turns(ex) for ex in examples]
         outputs = self.llm.chat(convs, self.sampling, lora_request=loras,
                                 chat_template_kwargs=self.chat_kwargs, use_tqdm=ChunkProgress(bar))
         return [(o.outputs[0].text.strip(), o.outputs[0].finish_reason == "length") for o in outputs]
@@ -597,6 +623,11 @@ def main():
         data_tag = args.split
     if args.prompt_style != "default":
         ds = ds.map(lambda ex: {"prompt": rewrite_prompt(ex["prompt"], args.prompt_style)})
+    if args.prompt_style in FLIP_STYLES:  # Flip+Alias / flip only: the image upside down (counts are unchanged)
+        from PIL import ImageOps
+        ds = ds.map(lambda ex: {"image": ImageOps.flip(ex["image"].convert("RGB"))})
+    if args.prompt_style in SCAN_STYLES:  # VISER: 3 red lines -> 4 numbered horizontal bands
+        ds = ds.map(lambda ex: {"image": draw_bands(ex["image"].convert("RGB"))})
     ids = ds["ID"]
     meta_cols = ["ID", "topic", "sub_topic", "type_of_question", "pixel", "prompt", "ground_truth", "expected_bias"]
     if "image_sha256" in ds.column_names:
@@ -604,6 +635,20 @@ def main():
 
     mode = "think" if args.thinking else "nothink"
     base_name = model_name(args.model) + STYLE_TAG[args.prompt_style]
+    if args.prompt_style in FIRST_TURN:  # two-turn "look again": the model's own saved first answer becomes turn 1
+        first = args.output_dir / f"{model_name(args.model) + STYLE_TAG[FIRST_TURN[args.prompt_style]]}_{data_tag}_{mode}.jsonl"
+        if not first.exists():
+            raise SystemExit(f"{args.prompt_style} needs the first-turn answers in {first} (run --prompt-style "
+                             f"{FIRST_TURN[args.prompt_style]} first)")
+        prev = {}
+        for line in first.open():
+            r = json.loads(line)
+            prev.setdefault(r["ID"], r["response"])
+        legacy = ds["legacy_ID"] if "legacy_ID" in ds.column_names else [None] * len(ds)
+        resp = [prev.get(i, prev.get(lg)) for i, lg in zip(ds["ID"], legacy)]
+        keep = [k for k, r in enumerate(resp) if r is not None]
+        print(f"{args.prompt_style}: first-turn answers for {len(keep)} of {len(ds)} items (from {first.name})")
+        ds = ds.select(keep).add_column("prev_response", [resp[k] for k in keep])
     args.output_dir.mkdir(parents=True, exist_ok=True)
     # Build names by string concat: Path.with_suffix would treat ".5-4B..." in "Qwen3.5-4B" as a suffix.
     stems = {v: f"{base_name if v is None else base_name + '+' + v}_{data_tag}_{mode}" for v in variants}

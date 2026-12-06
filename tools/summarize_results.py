@@ -35,7 +35,8 @@ DATASETS = [("part3-nonanimal", "non-animal parts (wheels, arms; animals held ou
 FORMATS = {"number": "numbers", "points": "point lists", "mixed": "half point lists, half numbers", "list": "item lists", "count": "numbers",
            "point": "point lists"}
 PROMPTS = {"+pointT": "pointing prompt", "+point": "pointing prompt (old wording)", "+direct": "direct-answer prompt", "+cot": "step-by-step prompt",
-           "+debias": "de-bias prompt", "+cotDebias": "step-by-step + de-bias prompt", "+pointDebias": "pointing + de-bias prompt", "+think": "thinking mode"}
+           "+debias": "de-bias prompt", "+cotDebias": "step-by-step + de-bias prompt", "+pointDebias": "pointing + de-bias prompt", "+think": "thinking mode",
+           "+defam": "defamiliarized (image flipped, object named ITEM)", "+pointTdefam": "pointing prompt, defamiliarized"}
 
 
 def display(model):
@@ -50,6 +51,11 @@ def display(model):
                 "legsL0-23-plus-synthetic-x1.25": "leg edits v2 (layers 0-23) + synthetic pairs x1.25, number adapters added",
                 "legsP-plus-syntheticP": "leg edits v2 + synthetic pairs, point-list adapters added",
                 "legsP-L0-23-plus-syntheticP-x1.25": "leg edits v2 (layers 0-23) + synthetic pairs x1.25, point-list adapters added"}
+    if base.startswith("adpo-"):
+        arm = base[len("adpo-"):].split("-ckpt")[0]
+        data = {"ours": "our edit pairs (legs, synthetic, parts; VLMBias held out)",
+                "vlmbias": "half the VLMBias animal / logo subjects vs their originals"}.get(arm, arm)
+        return f"Image-swap preference training (A-DPO) on {data}" + (f"; {prompt}" if prompt else "") + f" ({model})"
     if base.startswith("composed-"):
         key = base[len("composed-"):].split("-ckpt")[0]
         label = "Weight-space edit: " + COMPOSED.get(key, key) + (f"; {prompt}" if prompt else "")
