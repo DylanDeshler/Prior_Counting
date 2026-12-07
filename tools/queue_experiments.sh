@@ -215,6 +215,7 @@ for job in "${JOBS[@]}"; do
       TAG="gen-${TEST/\//-}"
       for spec in "Qwen/Qwen3.5-4B|default|Qwen3.5-4B" "Qwen/Qwen3.5-4B|point-total|Qwen3.5-4B+pointT" \
                   $(for m in runs/*/v*/checkpoint-*-merged/.complete; do [[ -f "$m" ]] || continue; d=$(dirname "$m");
+                      [[ -f "$d/.weights_deleted" ]] && continue  # freed by tools/free_disk.sh --merged
                       r=$(basename "$(dirname "$(dirname "$d")")"); echo "$d|default|$r-$(basename "$d" | sed 's/checkpoint-/ckpt/')"; done); do
         IFS='|' read -r MODEL STYLE NAME <<< "$spec"
         [[ -f "results/${NAME}_${TAG}_nothink_summary.json" ]] && continue

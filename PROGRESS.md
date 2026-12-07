@@ -269,6 +269,18 @@ descriptive names. §3.1 onward is the chronological log (run ids, details, corr
     writes `reports/tricks/`: one table of every trick vs the plain and the pointing prompt, paired by item via
     legacy_ID (old and new exports pair exactly), 95% bootstrap intervals, McNemar p, originals as the guardrail,
     per-topic heatmap, forest plots vs both baselines.
+    **Results (2026-12-06, `reports/tricks/`):** no new trick beats pointing. Animals / drawn graphics / originals (plain
+    0 / 17.4 / 96.9; pointing 78.8 / 23.0 / 77.9): describe-then-count 0 / 21.3 / 89.0; look again 0 / 18.5 / 98.2;
+    pointing then look again 2.7 / 21.3 / 92.6 (82% of correct pointed animal answers revert to the familiar count: the
+    recount enumerates anatomical roles, "front left, front right, hind left, hind right"); ITEM 0 / 16.5 / 95.7; upside
+    down 1.8 / 11.8 / 96.9; both 2.4 / 11.8 / 96.9; pointing + both 74.4 / 17.3 / 73.0; band scan 1.1 / 12.9 / 44.2.
+    Prior subtraction (forced direct answers; direct 0 / 14.3 / 96.1): no-image 0.2 / 17.8 / 96.1, blur 0.4 / 15.5 / 94.8,
+    named subject 1.6 / 16.6 / 94.2. Talk deck: `~/Documents/research/counterpoint_talk_2026-12-07.pptx`.
+    **A-DPO (2026-12-07):** on our edit pairs (no VLMBias): edited 31.6, animals 58.4 (held-out species 58.3), other
+    topics 21.4 (+4.0 vs plain [+1.6, +6.4]; chess, flags, boards, grids +2.7 [-0.5, +5.8]), originals 92.0. On half the
+    VLMBias animal / logo subjects: held-out species 94.2, held-out logos 34.7 (trained logos 100), unseen topics
+    18.3 vs 23.4 untrained (-5.1 [-8.2, -2.1]), originals 78.5. Transfers within a topic, not across. Untrained on the
+    held-out non-leg part edits: plain 9.4 edited / 85.0 null, pointing 19.2 / 93.3.
 25. *Implemented from the review (2026-12-02):*
     - Image-swap preference training (`tools/adpo_train.py`, queue `adpo ours` / `adpo vlmbias`): LoRA r16, DPO with the
       answer fixed and the image swapped (edited vs canonical, both directions so originals keep their count), mDPO
