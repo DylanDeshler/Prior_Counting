@@ -1,0 +1,27 @@
+\begin{tabular}{lrrrlll}
+\toprule
+ & \multicolumn{3}{c}{Accuracy (\%)} & \multicolumn{3}{c}{Change vs.\ plain question (points)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Prompt or input & Animals & Graphics & Originals & Animals & Graphics & Originals \\
+\midrule
+Plain question & 0.0 & 17.4 & 96.9 & -- & -- & -- \\
+\addlinespace\multicolumn{7}{l}{\emph{Instructions}} \\
+\quad Think step by step & 0.0 & 19.7 & 94.5 & $0.0$ & $+2.3$ \scriptsize{[+0.1, +4.5]}$^*$ & $-2.5$ \scriptsize{[-5.9, +0.5]} \\
+\quad Ignore what you expect & 1.3 & 26.3 & 87.1 & $+1.3$ \scriptsize{[+0.4, +2.4]}$^*$ & $+8.9$ \scriptsize{[+5.8, +12.0]}$^*$ & $-9.8$ \scriptsize{[-14.9, -4.7]}$^*$ \\
+\quad Step by step, ignore what you expect & 0.7 & 21.6 & 90.2 & $+0.7$ \scriptsize{[+0.2, +1.5]}$^*$ & $+4.1$ \scriptsize{[+0.6, +7.7]}$^*$ & $-6.7$ \scriptsize{[-12.1, -2.4]}$^*$ \\
+\quad Describe the image, then count & 0.0 & 21.3 & 89.0 & $0.0$ & $+3.9$ \scriptsize{[+1.0, +6.8]}$^*$ & $-8.0$ \scriptsize{[-15.4, -1.6]}$^*$ \\
+\addlinespace\multicolumn{7}{l}{\emph{Reasoning and self-checking}} \\
+\quad Thinking mode & 0.0 & 17.6 & 85.3 & $0.0$ & $+0.1$ \scriptsize{[-2.9, +3.3]} & $-11.7$ \scriptsize{[-21.0, -3.7]}$^*$ \\
+\quad Look again (second turn) & 0.0 & 18.5 & 98.2 & $0.0$ & $+1.1$ \scriptsize{[+0.5, +1.9]}$^*$ & $+1.2$ \scriptsize{[+0.0, +3.4]} \\
+\addlinespace\multicolumn{7}{l}{\emph{Input changes}} \\
+\quad Object named ``ITEM'' & 0.0 & 16.5 & 95.7 & $0.0$ & $-0.9$ \scriptsize{[-2.7, +0.9]} & $-1.2$ \scriptsize{[-4.0, +1.1]} \\
+\quad Image upside down & 1.8 & 11.8 & 96.9 & $+1.8$ \scriptsize{[+0.5, +3.3]}$^*$ & $-5.7$ \scriptsize{[-8.9, -2.6]}$^*$ & $+0.0$ \scriptsize{[-2.5, +2.5]} \\
+\quad Upside down and ``ITEM'' & 2.4 & 11.8 & 96.9 & $+2.4$ \scriptsize{[+0.7, +4.2]}$^*$ & $-5.6$ \scriptsize{[-8.6, -2.6]}$^*$ & $+0.0$ \scriptsize{[-3.1, +3.1]} \\
+\quad Scan four bands (lines drawn) & 1.1 & 12.9 & 44.2 & $+1.1$ \scriptsize{[+0.2, +2.4]}$^*$ & $-4.6$ \scriptsize{[-8.5, -0.5]}$^*$ & $-52.8$ \scriptsize{[-72.7, -38.5]}$^*$ \\
+\addlinespace\multicolumn{7}{l}{\emph{Pointing}} \\
+\quad Point at each item, then count & 78.8 & 24.0 & 79.1 & $+78.8$ \scriptsize{[+74.7, +82.8]}$^*$ & $+6.6$ \scriptsize{[+2.2, +11.0]}$^*$ & $-17.8$ \scriptsize{[-32.9, -5.9]}$^*$ \\
+\quad Point, ignore what you expect & 74.5 & 27.2 & 81.6 & $+74.5$ \scriptsize{[+70.0, +79.1]}$^*$ & $+9.8$ \scriptsize{[+5.4, +14.0]}$^*$ & $-15.3$ \scriptsize{[-26.2, -6.1]}$^*$ \\
+\quad Point, then look again & 2.7 & 21.3 & 92.6 & $+2.7$ \scriptsize{[+1.3, +4.4]}$^*$ & $+3.9$ \scriptsize{[+0.8, +6.9]}$^*$ & $-4.3$ \scriptsize{[-9.2, +0.7]} \\
+\quad Point, upside down and ``ITEM'' & 74.4 & 17.3 & 73.0 & $+74.4$ \scriptsize{[+69.2, +79.1]}$^*$ & $-0.1$ \scriptsize{[-4.8, +4.3]} & $-23.9$ \scriptsize{[-39.3, -8.1]}$^*$ \\
+\bottomrule
+\end{tabular}

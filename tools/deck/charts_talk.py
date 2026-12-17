@@ -76,12 +76,47 @@ rows = [(lab, T[t]["acc_animals"], T[t]["acc_other"], T[t]["acc_orig"], ORANGE i
 panel_chart(rows, {}, "talk_tricks.png", "Accuracy (%). Untrained Qwen3.5-4B, greedy decoding; 546 edited animals, 1,446 edited drawn graphics, "
             "163 unedited originals.", 5.6)
 
-# ---- fine-tuning ------------------------------------------------------------------------------------------------------
-train = [("Synthetic edited objects", 40.5, 23.9, 72.4), ("Real-photo object counts", 51.1, 22.5, 71.8),
-         ("Animal-leg photo edits", 90.5, 26.3, 78.5), ("Other body parts (legs held out)", 69.4, 25.4, 65.0),
-         ("RL on leg edits", 82.2, 23.9, 83.4), ("RL on other body parts", 78.0, 20.5, 76.7),
-         ("Preference training (A-DPO) on our edits", 58.4, 21.4, 92.0), ("Leg + synthetic adapters merged", 96.0, 24.8, 83.4)]
-panel_chart([(l, a, o, g, NAVY) for l, a, o, g in train],
-            {"untrained, point at each item": (78.8, 23.0, 77.9, ORANGE), "untrained, plain question": (0.0, 17.4, 96.9, GRAY)},
-            "talk_training.png", "Accuracy (%). One row per training method (LoRA on Qwen3.5-4B, best run). None of the training data comes from VLMBias.", 5.0)
+# ---- fine-tuning: data and method on separate charts -------------------------------------------------------------------
+REFS = {"untrained, point at each item": (78.8, 23.0, 77.9, ORANGE), "untrained, plain question": (0.0, 17.4, 96.9, GRAY)}
+
+
+def grouped_chart(groups, fname, note, height):
+    """groups: [(header or None, [(label, animals, graphics, originals)])]; headers are drawn as bold rows without bars."""
+    rows, heads = [], []
+    for head, items in groups:
+        if head:
+            heads.append(len(rows)); rows.append((head, None, None, None))
+        rows += items
+    fig, axs = plt.subplots(1, 3, figsize=(15, height), sharey=True)
+    y = list(range(len(rows)))[::-1]
+    for k, (ax, title) in enumerate(zip(axs, ("Edited animals", "Edited drawn graphics", "Unedited originals"))):
+        for yi, row in zip(y, rows):
+            if row[1] is None:
+                continue
+            ax.barh(yi, row[k + 1], color=NAVY, height=0.68, zorder=3)
+            ax.text(row[k + 1] + 1.2, yi, f"{row[k + 1]:.0f}", va="center", fontsize=10, color=INK)
+        for name, ref in REFS.items():
+            ax.axvline(ref[k], color=ref[3], ls="--", lw=1.4, zorder=4, label=name)
+        ax.set_xlim(0, 108); ax.set_title(title, loc="left", fontsize=13, color=INK); style_ax(ax)
+    axs[0].set_yticks(y, [row[0] for row in rows], fontsize=11)
+    for idx, lab in zip(y, axs[0].get_yticklabels()):
+        if rows[len(rows) - 1 - idx][1] is None:
+            lab.set_fontweight("bold"); lab.set_color(INK2)
+    h, l = axs[0].get_legend_handles_labels()
+    fig.legend(h, l, frameon=False, fontsize=11, ncol=len(l), loc="upper center", bbox_to_anchor=(0.5, 1.07))
+    fig.text(0.01, -0.03, note, fontsize=10, color=INK2)
+    fig.tight_layout(); fig.savefig(OUT / fname, dpi=200, bbox_inches="tight"); plt.close(fig)
+
+
+grouped_chart([(None, [("Synthetic edited objects", 40.5, 23.9, 72.4), ("Synthetic objects without a familiar count", 49.5, 25.6, 65.0),
+                       ("Real-photo object counts", 51.1, 22.5, 71.8), ("Animal-leg photo edits", 90.5, 26.3, 78.5),
+                       ("Other body parts, legs held out", 69.4, 25.4, 65.0), ("All body parts, legs included", 92.3, 26.0, 68.7)])],
+              "talk_train_data.png", "Accuracy (%). Same method for every row: LoRA supervised fine-tuning with point-list answers. No VLMBias data.", 4.4)
+grouped_chart([("Data: animal-leg photo edits", [("Supervised, point-list answers", 90.5, 26.3, 78.5), ("Supervised, number answers", 96.5, 16.4, 86.5),
+                                                 ("Reinforcement learning (GRPO)", 82.2, 23.9, 83.4)]),
+               ("Data: other body parts, animals held out", [("Supervised, point-list answers ", 71.8, 22.8, 63.2),
+                                                             ("Reinforcement learning (GRPO) ", 78.0, 20.5, 76.7)]),
+               ("Data: animal-leg edits and synthetic objects", [("Two supervised adapters merged", 96.0, 24.8, 83.4)]),
+               ("Data: leg, synthetic and body-part edit pairs", [("Preference training (A-DPO)", 58.4, 21.4, 92.0)])],
+              "talk_train_method.png", "Accuracy (%). Rows within a group share their training data. RL starts from the pointing prompt. No VLMBias data.", 5.8)
 print("wrote", OUT)

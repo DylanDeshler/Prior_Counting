@@ -1,0 +1,16 @@
+\begin{tabular}{p{0.24\linewidth}p{0.70\linewidth}}
+\toprule
+Variant & Text replacing ``Answer with a number in curly brackets, e.g., \{9\}.'' \\
+\midrule
+Point at each item, then count & First locate every one of them: list them as JSON, [\{\textquotedbl{}point\_2d\textquotedbl{}: [x, y], \textquotedbl{}label\textquotedbl{}: \textquotedbl{}item\textquotedbl{}\}, ...], with x and y on a 0-1000 scale. After the list, always finish with a final line \textquotedbl{}Total: \{N\}\textquotedbl{} giving the number of items in curly brackets, e.g., Total: \{9\}. \\
+Answer immediately (direct) & Answer immediately with only the number in curly brackets, e.g., \{9\}. Do not list, point or explain. \\
+Think step by step & Think step by step, then give the total number in curly brackets, e.g., \{9\}. \\
+Ignore what you expect & Count each and every one of the [\emph{counted part}] individually, exactly as they appear in this image. The image may have been edited, so the usual number for this kind of object can be wrong: ignore what you expect and report only what you see. Give the total number in curly brackets, e.g., \{9\}. \\
+Step by step, ignore what you expect & Think step by step. I need to count each and every one of the [\emph{counted part}] and intentionally ignore my bias about how many this kind of object usually has. Go over the image and number each of the [\emph{counted part}] one at a time, saying where it is. Check whether anything looks unusual or edited. Then give the total number in curly brackets, e.g., \{9\}. \\
+Describe the image, then count & First describe what you actually see in this image, part by part, as if you had never seen this kind of object before. Then count the [\emph{counted part}] one by one and give the total number in curly brackets, e.g., \{9\}. \\
+Scan four bands & The image is divided into horizontal bands by thin red lines, numbered 1 to 4 from the top. Go through the bands one at a time from top to bottom and count the [\emph{counted part}] in each band, then add the band counts and give the total number in curly brackets, e.g., \{9\}. \\
+Point, ignore what you expect & The image may have been edited, so ignore the usual number for this kind of object. Locate each and every one of the [\emph{counted part}]: list them as JSON, [\{\textquotedbl{}point\_2d\textquotedbl{}: [x, y], \textquotedbl{}label\textquotedbl{}: \textquotedbl{}item\textquotedbl{}\}, ...], with x and y on a 0-1000 scale. After the list, always finish with a final line \textquotedbl{}Total: \{N\}\textquotedbl{} giving the number of items in curly brackets, e.g., Total: \{9\}. \\
+Look again (second turn) & Look at the image again. Count each one individually, one at a time, without relying on how many this kind of object usually has. Then give your final answer in curly brackets, e.g., \{9\}. (sent after the model's first answer) \\
+Object named ``ITEM'' & The noun naming the object (\emph{this animal / flag / board / puzzle / car}, \emph{the left shoe}) is replaced by ``ITEM''; the answer instruction is unchanged. \\
+\bottomrule
+\end{tabular}

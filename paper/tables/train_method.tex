@@ -1,0 +1,19 @@
+\begin{tabular}{lrrrlll}
+\toprule
+ & \multicolumn{3}{c}{Accuracy (\%)} & \multicolumn{3}{c}{Change vs.\ untrained pointing prompt (points)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Training & Animals & Graphics & Originals & Animals & Graphics & Originals \\
+\midrule
+\addlinespace\multicolumn{7}{l}{\emph{Data: animal-leg photo edits}} \\
+\quad Supervised, point-list answers & 90.5 & 26.3 & 78.5 & $+11.7$ \scriptsize{[+6.8, +16.7]}$^*$ & $+2.3$ \scriptsize{[-1.3, +5.8]} & $-0.6$ \scriptsize{[-10.7, +11.9]} \\
+\quad Supervised, number answers & 96.5 & 16.4 & 86.5 & $+17.8$ \scriptsize{[+13.4, +22.2]}$^*$ & $-7.6$ \scriptsize{[-11.7, -3.7]}$^*$ & $+7.4$ \scriptsize{[-5.9, +21.5]} \\
+\quad Reinforcement learning (GRPO) & 82.2 & 23.9 & 83.4 & $+3.5$ \scriptsize{[-0.4, +7.7]} & $-0.1$ \scriptsize{[-2.2, +2.1]} & $+4.3$ \scriptsize{[-1.7, +9.4]} \\
+\addlinespace\multicolumn{7}{l}{\emph{Data: other body parts, animals held out}} \\
+\quad Supervised, point-list answers & 71.8 & 22.8 & 63.2 & $-7.0$ \scriptsize{[-12.8, -1.1]}$^*$ & $-1.2$ \scriptsize{[-4.4, +2.0]} & $-16.0$ \scriptsize{[-28.8, -3.3]}$^*$ \\
+\quad Reinforcement learning (GRPO) & 78.0 & 20.5 & 76.7 & $-0.7$ \scriptsize{[-3.5, +2.0]} & $-3.5$ \scriptsize{[-5.7, -1.3]}$^*$ & $-2.5$ \scriptsize{[-10.4, +5.0]} \\
+\addlinespace\multicolumn{7}{l}{\emph{Data: leg edits and synthetic objects}} \\
+\quad Two supervised adapters merged & 96.0 & 24.8 & 83.4 & $+17.2$ \scriptsize{[+13.0, +21.6]}$^*$ & $+0.8$ \scriptsize{[-3.4, +4.9]} & $+4.3$ \scriptsize{[-11.1, +21.5]} \\
+\addlinespace\multicolumn{7}{l}{\emph{Data: leg, synthetic and body-part edit pairs}} \\
+\quad Preference training (A-DPO) & 58.4 & 21.4 & 92.0 & $-20.3$ \scriptsize{[-28.6, -11.9]}$^*$ & $-2.6$ \scriptsize{[-6.6, +1.7]} & $+12.9$ \scriptsize{[+0.0, +28.3]} \\
+\bottomrule
+\end{tabular}

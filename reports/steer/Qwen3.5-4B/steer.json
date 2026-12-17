@@ -1,0 +1,176 @@
+{
+ "model": "Qwen/Qwen3.5-4B",
+ "layers": [
+  12,
+  16,
+  20,
+  24
+ ],
+ "alphas": [
+  0.5,
+  1.0,
+  2.0
+ ],
+ "direction_n": {
+  "true": 226,
+  "familiar": 452
+ },
+ "results": {
+  "baseline": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.8,
+   "other_familiar": 60.7,
+   "canonical_acc": 90.9,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L12_a0.5": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.9,
+   "other_familiar": 60.7,
+   "canonical_acc": 90.9,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L12_a1.0": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.8,
+   "other_familiar": 61.0,
+   "canonical_acc": 90.9,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L12_a2.0": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.3,
+   "other_familiar": 61.9,
+   "canonical_acc": 92.2,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L16_a0.5": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.3,
+   "other_familiar": 60.4,
+   "canonical_acc": 89.6,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L16_a1.0": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.5,
+   "other_familiar": 60.2,
+   "canonical_acc": 89.6,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L16_a2.0": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.0,
+   "other_familiar": 59.6,
+   "canonical_acc": 90.3,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L20_a0.5": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.9,
+   "other_familiar": 60.8,
+   "canonical_acc": 90.9,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L20_a1.0": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.9,
+   "other_familiar": 61.3,
+   "canonical_acc": 90.9,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L20_a2.0": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 11.6,
+   "other_familiar": 61.0,
+   "canonical_acc": 92.2,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L24_a0.5": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.9,
+   "other_familiar": 60.5,
+   "canonical_acc": 91.6,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L24_a1.0": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.5,
+   "other_acc": 10.8,
+   "other_familiar": 61.0,
+   "canonical_acc": 92.2,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  },
+  "L24_a2.0": {
+   "animals_acc": 0.0,
+   "animals_familiar": 97.8,
+   "other_acc": 11.5,
+   "other_familiar": 59.8,
+   "canonical_acc": 92.9,
+   "n": {
+    "animals": 321,
+    "other": 679,
+    "canonical": 154
+   }
+  }
+ }
+}

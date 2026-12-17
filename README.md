@@ -1,5 +1,60 @@
 # Prior_Counting
 
+Code for the report *Cheap Interventions Do Not Ground Counting in a Vision-Language Model: A Study of Familiar-Count
+Bias on VLMBias* (`paper/main.tex`). We test whether prompts, input changes, prior-subtraction decoding or light
+fine-tuning make Qwen3.5-4B count what it sees on edited VLMBias images instead of the familiar count. Only asking the
+model to point at each item helps, and only for some categories; a linear probe shows the true count is present in the
+hidden states while the answer ignores it.
+
+## Replicating the report
+
+**Requirements.** A Linux machine with one 40-48 GB CUDA GPU for training and evaluation, [uv](https://docs.astral.sh/uv/),
+and about 150 GB of disk while data and merged models exist (merged models are ~9 GB each; `tools/free_disk.sh` removes
+what is no longer needed). Data generation runs on the CPU. Every command takes the data directory as an argument
+(`/data/vlm` below).
+
+**1. Build the data** (downloads sources once, renders the synthetic sets, builds the Pascal-Part leg and body-part edits
+and the real-photo counts, exports training files; resumable, run inside tmux):
+```bash
+uv sync
+uv run python -m datagen --data /data/vlm all
+```
+
+**2. Run every experiment.** One resumable queue trains every model, runs every evaluation and analysis, and skips what
+is already done; rerun it after an interruption:
+```bash
+tools/queue_experiments.sh /data/vlm
+```
+Results go to `results/` (per-item predictions `*.jsonl` and `*_summary.json`), analyses to `reports/` and
+`/data/vlm/reports/`.
+
+**3. Rebuild the tables, figures and PDF** (no GPU):
+```bash
+uv run tools/rescore_results.py results                      # re-score saved answers with the current parser
+uv run tools/tricks_report.py results reports/tricks         # prompt and input variants, paired statistics
+uv run tools/paper/make_tables.py results paper/tables
+uv run tools/paper/make_figures.py results paper/figures     # needs reports/interventions/Qwen3.5-4B/
+cd paper && tectonic main.tex                                # or upload paper/ to Overleaf
+```
+
+### Individual experiments
+
+| Report section | Command (data dir `/data/vlm`) |
+|---|---|
+| Baselines, all test sets | `tools/eval_suite.sh /data/vlm` (untrained) or `tools/eval_suite.sh /data/vlm runs/<run>/v*/checkpoint-<N>-merged` |
+| Prompt and input variants (Table 1) | `uv run run_vlms_are_biased.py --model Qwen/Qwen3.5-4B --split main --prompt-style <style>` and again with `--split original`; styles: `point-total`, `direct`, `cot`, `debias`, `cot-debias`, `describe`, `scan`, `alias`, `flip`, `defam`, `point-defam`, `point-debias`, `recount`, `point-recount` (the `recount` styles need the `default` / `point-total` results first); thinking mode: `--thinking` |
+| Probe and interventions (Figure 2, Section 4) | `uv run tools/interventions.py --data /data/vlm --only readout_iid` (probe), `--only erase,mlp` (LEACE, MLP ablation); steering: `uv run tools/steer_count.py --data /data/vlm`; image-token probe: `uv run tools/probe_vision.py --data /data/vlm` |
+| Prior-subtraction decoding (Table 2) | `uv run tools/prior_contrast.py --data /data/vlm` |
+| Supervised fine-tuning (Tables 3-4) | `tools/train_arm.sh /data/vlm <arm> <points\|number> 0`; arms: `conflict-point`, `neutral-point`, `real-point`, `part2-conflict-point`, `part2-conflict-count`, `part3-nonanimal-point`, `part3-noleg-point`, `part3-all-point` |
+| Reinforcement learning (Table 4) | `tools/train_rl.sh /data/vlm base` (leg edits) and `tools/train_rl.sh /data/vlm base part3-nonanimal-point` |
+| Adapter merging (Table 4) | queue job `composed legs-plus-synthetic` (`tools/weights/compose_adapter.py`, then `tools/weights/merge_adapter.py`) |
+| Preference training, A-DPO (Table 4, Section 6) | `.venv-swift/bin/python tools/adpo_train.py --data /data/vlm --arm ours` (our edit pairs) or `--arm vlmbias` (VLMBias subject split); the queue job `adpo <arm>` also merges and evaluates |
+
+Trained models are named `<arm>-<format>-qwen3.5-s<seed>`; evaluation results are named after the merged checkpoint
+(`runs/<run>/v*/checkpoint-<N>-merged` -> `results/<run>-ckpt<N>-merged_<split>_nothink.jsonl`).
+
+The sections below document the data pipeline in detail.
+
 ## Evaluation
 
 `run_vlms_are_biased.py` evaluates Qwen3.5-4B (and LoRA adapters) on VLMBias, or on generated data

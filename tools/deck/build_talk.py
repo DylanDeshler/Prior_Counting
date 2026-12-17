@@ -91,16 +91,26 @@ text(s, Inches(0.6), Inches(6.35), Inches(12.2), Inches(0.9), [
     {"t": "Asked to look again after pointing, the model reverts to the familiar count on 82% of the animals it had counted correctly.",
      "size": 15}], size=15)
 
-# ---- fine-tuning ---------------------------------------------------------------------------------------------------------
-s = new_slide("Fine-tuning helps the trained category and does not transfer", "Fine-tuning",
-    notes=("Eight training approaches, each the best run: supervised fine-tuning on synthetic edited objects, real-photo counts, animal-leg "
-           "photo edits and other body parts; reinforcement learning from the pointing prompt; preference training that rewards the answer "
-           "depending on the image (A-DPO, the one published method with gains on VLMBias); and two adapters merged. Animal-leg data reaches "
-           "90-96% on animals, but the drawn graphics stay between 20 and 26% for every approach, about where the untrained pointing prompt "
-           "is. A-DPO on our own edits keeps the originals at 92%, the best of any method that improves animals. Trained directly on half of "
-           "the VLMBias animal and logo subjects, it reaches 94% on unseen species and 35% on unseen logos, but the topics it never saw drop "
-           "by 5 points."))
-pic(s, A / "talk_training.png", Inches(0.45), Inches(1.45), w=Inches(12.4))
+# ---- fine-tuning: data -----------------------------------------------------------------------------------------------
+s = new_slide("Changing the training data helps only the category it covers", "Fine-tuning: data",
+    notes=("Same method throughout: LoRA supervised fine-tuning with point-list answers; only the training data changes. Data with animal "
+           "legs takes edited animals to 90-92%. Other data helps animals less, and training on other body parts with legs held out reaches "
+           "69%, below the untrained pointing prompt. The drawn graphics stay between 22 and 26% for every dataset, about where the untrained "
+           "pointing prompt is, and every dataset costs accuracy on the unedited originals. None of the data comes from VLMBias."))
+pic(s, A / "talk_train_data.png", Inches(0.45), Inches(1.5), w=Inches(12.4))
+text(s, Inches(0.6), Inches(6.2), Inches(12.2), Inches(0.9), [
+    {"t": "Drawn graphics stay at 22 to 26% for every dataset; only data containing animal legs moves the animals above the pointing prompt.",
+     "size": 15}], size=15)
+
+# ---- fine-tuning: method ---------------------------------------------------------------------------------------------
+s = new_slide("Changing the training method does not change the pattern", "Fine-tuning: method",
+    notes=("Within each group the training data is fixed and only the method changes. On animal-leg edits, supervised training with point "
+           "lists or numbers and reinforcement learning all reach 82-96% on animals and 16-26% on drawn graphics. On other body parts, both "
+           "methods stay below the pointing prompt on animals. Merging two supervised adapters adds their strengths without transfer. "
+           "Preference training (A-DPO, the one published method with gains on VLMBias) keeps the originals at 92%, the best of any method that "
+           "improves animals, but helps the graphics no more than the others. Trained directly on half of the VLMBias animal and logo subjects, "
+           "it reaches 94% on unseen species and 35% on unseen logos, while accuracy on the topics it never saw falls by 5 points."))
+pic(s, A / "talk_train_method.png", Inches(0.9), Inches(1.45), h=Inches(4.75))
 text(s, Inches(0.6), Inches(6.35), Inches(12.2), Inches(0.9), [
     {"t": "Trained on half of the VLMBias animal and logo subjects, preference training reaches 94% on unseen species, while accuracy on "
           "the unseen topics falls by 5 points.", "size": 15}], size=15)

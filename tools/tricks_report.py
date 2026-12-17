@@ -7,7 +7,7 @@ the pointing prompt on VLMBias (paired via legacy_ID, so runs on the old and the
 
 Per trick: counting accuracy on edited items (all, animals, other topics, per topic), familiar-answer rate, accuracy on
 unedited originals (guardrail), balanced = mean(edited, originals); the paired difference vs both baselines with a
-95% bootstrap interval (items resampled) and McNemar's exact p. Prior-subtraction decoding (forced direct answers,
+95% bootstrap interval (whole images resampled: each image appears at 3 resolutions x 2 phrasings); * = the interval excludes 0. Prior-subtraction decoding (forced direct answers,
 results/prior_contrast/) is reported against the direct-answer prompt.
 
     uv run tools/tricks_report.py [results_dir] [out_dir]     -> reports/tricks/{tricks.md, tricks.json, *.png}
@@ -22,6 +22,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from answer_parsing import extract_answer, matches  # noqa: E402
 MODEL = "Qwen3.5-4B"
 # tag -> (label, group); groups order the table and the plot
 TRICKS = [("", "Plain question", "baseline"), ("+pointT", "Point at each item, then total", "baseline"),
@@ -63,7 +65,7 @@ def load(results, tag, split, legacy):
     seen = defaultdict(int)
     for line in f.open():
         r = json.loads(line)
-        if r["topic"] == "Optical Illusion" or num(r["ground_truth"]) is None:
+        if r["topic"] == "Optical Illusion" or not str(r["ground_truth"]).strip().isdigit():  # the harness's counting set
             continue
         key = legacy[split].get(r["ID"], r["ID"])           # new-export ids -> legacy; old ids already are
         if split == "original":                              # duplicated ids in the original split: disambiguate
@@ -71,17 +73,37 @@ def load(results, tag, split, legacy):
             idx = seen[(key, q)]
             seen[(key, q)] += 1
             key = (key, q, idx)
-        rows[key] = {"ok": bool(r["correct"]), "fam": bool(r.get("bias_aligned")), "topic": r["topic"]}
+        # scored with the current parser (as tools/rescore_results.py does), not the flag saved at eval time
+        pred = extract_answer(r["response"])
+        rows[key] = {"ok": bool(matches(pred, r["ground_truth"])),
+                     "fam": r["expected_bias"] not in (None, "") and bool(matches(pred, r["expected_bias"])), "topic": r["topic"]}
     return rows
 
 
-def boot(diff, n=10000, seed=0):
+def image_of(key):
+    """The image an item belongs to: VLMBias shows each edited image at three resolutions with two phrasings (and some
+    with and without a title), so those items are not independent. Keys are legacy ids (originals: (id, question, k))."""
+    k = key[0] if isinstance(key, tuple) else key
+    k = re.sub(r"_px\d+", "", k)
+    k = re.sub(r"_(Q|q)\d+|_prompt\d+", "", k)
+    return re.sub(r"_(no|with)title", "", k)
+
+
+def boot(diff, clusters=None, n=10000, seed=0):
+    """Mean difference and 95% bootstrap interval. With clusters, whole images are resampled (cluster bootstrap)."""
     rng = np.random.default_rng(seed)
     d = np.asarray(diff, float)
     if not len(d):
         return (float("nan"),) * 3
-    m = rng.integers(0, len(d), (n, len(d)))
-    s = d[m].mean(1)
+    if clusters is None:
+        m = rng.integers(0, len(d), (n, len(d)))
+        s = d[m].mean(1)
+    else:
+        ids = {c: i for i, c in enumerate(dict.fromkeys(clusters))}
+        g = np.array([ids[c] for c in clusters])
+        S, N = np.bincount(g, weights=d), np.bincount(g).astype(float)
+        m = rng.integers(0, len(S), (n, len(S)))
+        s = S[m].sum(1) / N[m].sum(1)
     return float(d.mean()), float(np.percentile(s, 2.5)), float(np.percentile(s, 97.5))
 
 
@@ -118,13 +140,15 @@ def main(results=ROOT / "results", out=ROOT / "reports" / "tricks"):
             for s, ks in sub.items():
                 ks = [k for k in ks if k in B["main"]]
                 a = np.array([B["main"][k]["ok"] for k in ks]); b = np.array([M[k]["ok"] for k in ks])
-                mean, lo, hi = boot(100 * (b.astype(float) - a.astype(float)))
-                r[f"d_{s}_vs_{bname}"] = {"d": mean, "lo": lo, "hi": hi, "p": mcnemar(a, b), "n": len(ks)}
+                mean, lo, hi = boot(100 * (b.astype(float) - a.astype(float)), [image_of(k) for k in ks])
+                r[f"d_{s}_vs_{bname}"] = {"d": mean, "lo": lo, "hi": hi, "p": mcnemar(a, b), "n": len(ks),
+                                          "sig": bool(lo > 0 or hi < 0)}
             if O and B["orig"]:
                 ks = [k for k in O if k in B["orig"]]
                 a = np.array([B["orig"][k]["ok"] for k in ks]); b = np.array([O[k]["ok"] for k in ks])
-                mean, lo, hi = boot(100 * (b.astype(float) - a.astype(float)))
-                r[f"d_orig_vs_{bname}"] = {"d": mean, "lo": lo, "hi": hi, "p": mcnemar(a, b), "n": len(ks)}
+                mean, lo, hi = boot(100 * (b.astype(float) - a.astype(float)), [image_of(k) for k in ks])
+                r[f"d_orig_vs_{bname}"] = {"d": mean, "lo": lo, "hi": hi, "p": mcnemar(a, b), "n": len(ks),
+                                           "sig": bool(lo > 0 or hi < 0)}
         res[tag] = r
     pc = results / "prior_contrast" / MODEL / "prior_contrast.json"
     contrast = json.loads(pc.read_text()) if pc.exists() else None
@@ -138,14 +162,14 @@ def fmt_d(r, key):
     v = r.get(key)
     if not v:
         return "–"
-    star = "*" if v["p"] < 0.05 else ""
+    star = "*" if v.get("sig") else ""
     return f"{v['d']:+.1f} [{v['lo']:+.1f}, {v['hi']:+.1f}]{star}"
 
 
 def write_md(res, contrast, topics, out):
     L = ["# Cheap tricks on the untrained model (Qwen3.5-4B, VLMBias)", "",
          "Edited = VLMBias counting items (n = 1,992); originals = unedited images (guardrail). Differences are paired by item, "
-         "with 95% bootstrap intervals; * = McNemar p < 0.05.", "",
+         "with 95% bootstrap intervals over images; * = interval excludes 0.", "",
          "| Trick | Edited | Animals | Other topics | Familiar answer | Originals | Balanced | Other vs plain | Other vs pointing | Originals vs pointing |",
          "|---|---|---|---|---|---|---|---|---|---|"]
     for tag, r in res.items():

@@ -1,0 +1,427 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{caption}
+\usepackage{float}
+\captionsetup{font=small,labelfont=bf}
+
+\title{Cheap Interventions Do Not Generalize Counting\\ in a Vision-Language Model: A Study of Familiar-Count Bias on VLMBias}
+\author{Dylan Deshler \\ MAE 6291, Fall 2026}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Vision-language models often answer counting questions about edited images with the familiar count rather than the count shown.
+On VLMBias, Qwen3.5-4B answers 12.7\% of the 1,992 counting questions on edited images correctly,
+against 96.9\% on the unedited originals, and 73\% of its answers are the familiar count. We ask whether a cheap intervention, in the
+spirit of ``let's think step by step'' for language models, makes the model count what the image shows in a way that generalizes across images. A linear probe
+shows that the hidden state at the answer position encodes the number of legs of edited animals (94--100\% balanced accuracy on
+held-out subjects, against 0\% for the model's answer). We then evaluate 13 prompt and
+input variants, prior-subtraction decoding, and LoRA fine-tuning on counting data that does not come from VLMBias, with supervised
+training, reinforcement learning, preference optimization and adapter merging. Asking the model to point at each item before counting
+is the only intervention with a large effect: edited animals rise from 0\% to 79\% and flags from 18\% to 59\%, at a cost of 18 points
+on unedited images. No other prompt raises accuracy on edited graphics by more than 9 points, and those that help most lower accuracy
+on the originals; fine-tuning improves only the kind of object it is trained on. For this model, no cheap intervention generalizes counting:
+each helps only some kinds of object, or trades accuracy on the originals for it.
+\end{abstract}
+
+\section{Introduction}
+
+Vision-language models (VLMs) recognize familiar objects reliably, and that strength becomes a weakness when an image departs from
+what is familiar. VLMBias~\citep{vo2025vlmbias} edits familiar objects so that the usual count is wrong: a horse with five legs, a
+flag with an extra star, a logo with an extra stripe. State-of-the-art models answer most of these questions with the familiar count.
+Figure~\ref{fig:examples} shows four examples for the model we study.
+
+For language models, a single sentence in the prompt (``let's think step by step''~\citep{kojima2022zeroshot}) substantially improved
+reasoning. We ask whether a comparably cheap intervention makes a VLM count what it sees instead of what it expects, across the kinds
+of object in the benchmark. We call these kinds \emph{categories}: animals and five kinds of drawn graphics (logos, patterned grids,
+chess positions, flags and game boards), which VLMBias calls topics (Section~\ref{sec:setup}). We call an intervention cheap if it needs no benchmark data: prompts, input transformations and decoding
+changes on the untrained model, and light LoRA fine-tuning on counting data built independently of the benchmark. An intervention
+succeeds if it raises accuracy on edited images by a large margin without lowering accuracy on the same questions about the unedited
+images; an intervention that only suppresses the usual answer fails the second condition.
+
+We study Qwen3.5-4B~\citep{qwen35} and report a negative result, with one partial exception. Our contributions are:
+\begin{itemize}
+\item A diagnosis showing that the hidden states encode the number of legs of edited animals up to the last layer, and the count in
+drawn graphics more weakly, while the answer reports the familiar count; removing the familiar count from the activations does not
+change the answers (Section~\ref{sec:diagnosis}).
+\item A paired evaluation of 13 prompt and input variants and of prior-subtraction decoding. Only asking the model to point at each
+item has a large effect, mainly on animals and flags, and asking it to look again undoes it (Section~\ref{sec:inference}).
+\item A fine-tuning study that varies the training data and the training method separately. Every method improves the category it is
+trained on and none transfers to other categories (Section~\ref{sec:finetuning}).
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/examples.png}
+\caption{Edited VLMBias images and the untrained model's answers under the plain question and the pointing prompt. The edits: the
+horse has a fifth leg, the flag has 13 stars instead of 12, the shoe logo has two white curves instead of one, and the sudoku grid has
+an extra row. Pointing fixes the horse, overcounts the stars, misses the logo edit, and breaks the grid, which the plain question got
+right.}
+\label{fig:examples}
+\end{figure}
+
+\section{Related work}
+
+\textbf{Prior-driven errors in VLMs.} VLMBias~\citep{vo2025vlmbias} shows that VLMs answer questions about counterfactual images from
+memorized knowledge. \citet{alam2026fixation} describe the same tendency as semantic fixation and find that training on one rule
+improves that rule at the expense of its opposite. \citet{elshangiti2026count} find that VLMs often encode the correct count when they
+answer wrongly, with the correct count and the answer read out along misaligned directions.
+
+\textbf{Prompting and grounding.} Chain-of-thought prompting~\citep{wei2022chain,kojima2022zeroshot} improves reasoning in language
+models. Pointing, in which the model outputs a coordinate for each object, was introduced as a training target for counting in
+Molmo~\citep{deitke2024molmo}; Qwen3.5 can produce points when prompted.
+
+\textbf{Decoding and training against priors.} Visual contrastive decoding~\citep{leng2024vcd} subtracts the output distribution under
+a distorted image to reduce hallucination. Preference optimization~\citep{rafailov2023dpo} has been adapted to make the preferred answer
+depend on the image: mDPO~\citep{wang2024mdpo} adds a term contrasting the same answer under the real and a corrupted image, and
+abductive preference learning (A-DPO)~\citep{ni2025abductive} fixes the answer and contrasts edited with original images. Trained on a
+split of VLMBias itself, A-DPO raises accuracy on Qwen3-VL-8B from 3\% to 44\% on held-out VLMBias items.
+
+\textbf{Probing and editing representations.} Linear probes~\citep{alain2016probes} test whether information is present in hidden
+states; activation steering~\citep{turner2023activation,li2023iti} and linear concept erasure~\citep{belrose2023leace} edit it.
+
+\section{Setup}
+\label{sec:setup}
+
+\textbf{Model.} Qwen3.5-4B is an open VLM in which image tokens and text are processed by a single 32-layer decoder. We use greedy
+decoding with thinking mode off unless stated, vLLM~\citep{kwon2023vllm}, and a 4,096-token limit (8,192 for thinking mode).
+
+\textbf{Benchmark.} We use the 1,992 counting questions on edited images in the VLMBias main split. They cover six \emph{topics}, the categories of the introduction:
+animals with an added or removed leg (546 questions) and five kinds of drawn graphics (414 logos, 336 patterned grids, 288 chess
+positions, 240 flags and 168 game boards; 1,446 in total, ``graphics'' below). A \emph{subject} is one specific object, such as a
+species, a flag or a board. Each edited image appears at three resolutions with two question phrasings, so the 1,992 questions come
+from 402 images. The control set is the 163 counting questions on the unedited originals. We report accuracy on edited animals, on
+edited graphics and on the originals, and exclude the optical-illusion items.
+
+\textbf{Answer formats.} Three formats are used, and baseline numbers differ between them. The \emph{plain question} is the benchmark's
+prompt (ending ``Answer with a number in curly brackets'') with a generated answer; it is the default. The \emph{pointing prompt} asks
+the model to list a coordinate for each item and end with the total. Experiments that need a single answer position (the probe,
+activation interventions and prior-subtraction decoding) use a \emph{forced direct answer}: the prompt asks for the number only,
+``\{'' is fixed as the first output token, and the answer is the digit with the highest probability. The probe and activation
+experiments resize images to 448$\times$448 pixels; all other experiments use VLMBias's native sizes.
+
+\textbf{Statistics.} Every comparison is paired by question against the same model without the intervention. Because the six
+questions about an image are not independent, the 95\% intervals are bootstrapped over images (10,000 resamples), and $^*$ marks
+differences whose interval excludes zero.
+
+\section{The model encodes the true count}
+\label{sec:diagnosis}
+
+Before testing fixes, we ask whether the model registers the edit at all. For each layer we fit a multinomial logistic-regression
+probe that predicts the count (0--9) from the hidden state at the answer position, with a forced direct answer. We use all 1,846
+VLMBias counting questions with a true count below 10, edited and unedited, and split them by subject: probes are trained on the
+questions about half of the 267 subjects and tested on the other half, so a probe cannot succeed by memorizing a subject. As a control,
+the same probe is trained on labels shuffled within each topic and edit status, which keeps each topic's mix of answers but removes the
+link between image and count.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/probe.png}
+\caption{Accuracy of a linear probe on the answer-position hidden state, by layer, on held-out VLMBias subjects. Control: the same
+probe trained on labels shuffled within each topic. Baseline: the model's own forced direct answer. Left: balanced accuracy over
+three- and five-legged edited animals (chance 50\%). Right: exact count on edited graphics, where always answering a topic's most
+common count scores 43\%.}
+\label{fig:probe}
+\end{figure}
+
+Figure~\ref{fig:probe} shows the result. On edited animals, the probe's balanced accuracy over three- and five-legged animals is at
+least 96\% from layer 10 to layer 28 and 94\% at the final layer, while the control stays near 50\% and the model answers 0\%
+correctly. In VLMBias every three-legged animal had a leg removed and every five-legged animal a leg added, so the probe may read the
+type of edit rather than count legs; either way the information that determines the correct answer is present. On the unedited animals
+the probe predicts four legs for at least 97\% of questions at layers 16--22. On edited graphics the signal is weaker: the probe
+reaches 58\% at layer 24, against at most 38\% for the control, 43\% for always answering a topic's most common count, and 13\% for the
+model. A probe on the image tokens at the output of the vision encoder, trained only on our own leg edits and synthetic pairs
+(Section~\ref{sec:finetuning}), reads the true count on 94\% of 300 VLMBias animal questions.
+
+\begin{table}[t]
+\centering
+\small
+\input{tables/activations.tex}
+\caption{Removing the familiar count from the activations (forced direct answers, 448-pixel images). Steering adds a ``true minus
+familiar count'' direction, scaled to the hidden-state norm, at every text position. Each experiment used its own sample of items and
+has its own baseline.}
+\label{tab:activations}
+\end{table}
+
+The information is therefore present, at least for animals, but the answer does not use it. Removing the familiar count from the
+activations does not fix the answer either (Table~\ref{tab:activations}). Adding a direction that separates true-count from
+familiar-count answers, estimated on our own edited images, has no effect at up to 0.3 times the hidden-state norm; at 1 times the
+norm the familiar answer disappears, but the true count reaches at most 26\% of animals and accuracy on the originals falls from 91\%
+to about 26\%. Erasing all linear information about the familiar count with LEACE~\citep{belrose2023leace} at four layers leaves
+animals at 0.8\%. Direct logit attribution, which splits the familiar answer's logit into the contributions of individual layers,
+points to the MLPs of layers 27--30, yet setting their outputs to zero leaves the familiar answer at 99\%. The familiar count is
+produced redundantly. The remaining question is whether a cheap intervention can make the answer use what the model already encodes.
+
+\section{Inference-time interventions}
+\label{sec:inference}
+
+\textbf{Prompts.} Table~\ref{tab:prompts} compares 13 variants with the plain question. No instruction moves the animals by more than
+2 points: ``think step by step'', thinking mode and describing the image first all leave edited animals at 0\%. Several instructions raise accuracy on
+graphics, and the larger gains come with losses on the originals: telling the model to ignore what it expects adds 8.9 points on
+graphics and costs 9.8 on the originals, while ``think step by step'' adds 2.3 (its 2.5-point loss on the originals is not significant). Asking the model to look again in a second turn changes almost nothing.
+
+Asking the model to point at each item and then give the total is the only variant with a large effect: edited animals rise from 0\%
+to 78.8\%. It also raises flags from 18\% to 59\% and logos from 2\% to 21\%, but lowers chess positions from 21\% to 8\%, game boards
+from 33\% to 17\% and grids from 25\% to 19\% (Appendix~\ref{app:topics}). Overall it adds 6.6 points on graphics and costs 17.8 points
+on the originals.
+
+\begin{table}[t]
+\centering
+\small
+\resizebox{\linewidth}{!}{\input{tables/prompts.tex}}
+\caption{Prompt and input variants on the untrained model. Accuracy on edited animals ($n=546$), edited graphics ($n=1{,}446$) and
+unedited originals ($n=163$). Differences are paired by question; 95\% intervals are bootstrapped over images; $^*$: the interval
+excludes zero.}
+\label{tab:prompts}
+\end{table}
+
+\textbf{Pointing and looking again.} Combining pointing with a second turn shows what pointing changes. When asked to look again after
+pointing, the model gives the familiar count on 445 of 546 animal questions, including 82\% of those it had counted correctly by
+pointing (353 of 430). In its first answer it lists one image coordinate per leg; in 94\% of its second answers (511 of 546) it lists
+legs by anatomical position instead (``front left, front right, hind left, hind right''). On the same images, listing coordinates gives
+79\% correct answers and listing anatomy 3\%. This is consistent with the view that enumerating positions in the image grounds the
+count while reasoning about the object reproduces the prior, which would also explain why chain-of-thought prompts do not help; it
+does not by itself establish the cause.
+
+\textbf{Input changes.} Defamiliarization, which hides the object's identity by flipping the image upside down and calling the object
+``ITEM'', was reported to help other models on VLMBias~\citep{alam2026fixation}. For Qwen3.5-4B it raises animals only to 2.4\% and
+lowers graphics by 5.6 points. Drawing three lines to split the image into bands and asking the model to count band by band breaks
+counting even on the originals (44\%).
+
+\textbf{Prior subtraction.} Following visual contrastive decoding~\citep{leng2024vcd}, we subtract the digit logits obtained from a
+prior-only input, $\ell = (1+\alpha)\,\ell_{\text{image}} - \alpha\,\ell_{\text{prior}}$, using forced direct answers at native
+resolution. Because the familiar count is a knowledge prior that depends on recognizing the object, we test three prior-only inputs:
+no image, the image blurred to 32 pixels, and a sentence naming the subject (``Picture: the flag of australia''). The strength $\alpha$
+is chosen from $\{0.25, 0.5, 1, 2, 4\}$ on edited images that are not from VLMBias. Table~\ref{tab:decoding} shows gains of at most 3.5
+points on graphics and 1.6 points on animals.
+
+\begin{table}[t]
+\centering
+\small
+\input{tables/decoding.tex}
+\caption{Prior-subtraction decoding with forced direct answers at native resolution. $\alpha$ is chosen on edited images that are not
+from VLMBias.}
+\label{tab:decoding}
+\end{table}
+
+\section{Fine-tuning}
+\label{sec:finetuning}
+
+\textbf{Data.} None of the training data comes from VLMBias (Appendix~\ref{app:data}). We built five sources: synthetic edited objects
+(3,584 pairs of canonical and edited renderings of nine familiar objects, such as clocks, dice, playing cards and calendars); synthetic
+objects with no familiar count (7,168 images); real photographs with object counts from LVIS~\citep{gupta2019lvis} (7,355 images);
+animal-leg edits built from Pascal-Part masks~\citep{chen2014pascalpart} (2,354 images); and edits of other body parts (4,024 images of
+wheels, wings, arms, ears and horns). A leg is added by copying one of the animal's own legs or removed by inpainting, and every edited
+image is paired with a \emph{null edit} that applies the same operation to the background, so the presence of an edit does not reveal
+the count. The body-part data is used with animals held out (no animal images at all) or with legs held out (animal ears and horns
+included, no legs).
+
+\textbf{Methods.} Supervised fine-tuning uses LoRA~\citep{hu2022lora} on all linear layers of the language model through
+ms-swift~\citep{zhao2024swift}, with point-list or number answers. Reinforcement learning uses GRPO~\citep{shao2024deepseekmath},
+starting from the untrained model with the pointing prompt and rewarding the correct total (weight 1.0), points that fall on the true
+objects (0.2) and a list length equal to the stated total (0.1). Adapter merging adds two trained LoRA updates~\citep{ilharco2023task}.
+Preference training follows A-DPO~\citep{ni2025abductive}: the answer is fixed and the image changes, so the model learns to prefer the
+edited count given the edited image over the same count given the canonical image, and the canonical count given the canonical image;
+we add the anchor term of mDPO~\citep{wang2024mdpo}. Hyperparameters are in Appendix~\ref{app:training}.
+
+\textbf{Comparison.} Fine-tuned models are evaluated with the plain question (models trained on point lists answer with point lists)
+and compared with the untrained model under the pointing prompt, the strongest untrained condition, so that a gain must exceed what
+prompting already achieves. The RL models start from the pointing prompt and are evaluated with it.
+
+\begin{table}[t]
+\centering
+\small
+\resizebox{\linewidth}{!}{\input{tables/train_data.tex}}
+\caption{Training data, with the method fixed: LoRA supervised fine-tuning with point-list answers, evaluated with the plain question.
+Differences are against the untrained model with the pointing prompt; intervals are bootstrapped over images.}
+\label{tab:data}
+\end{table}
+
+\textbf{Results.} Table~\ref{tab:data} varies the data with the method fixed. Only data containing animal legs moves the animals above
+the pointing prompt (90--92\%), and graphics stay between 22\% and 26\% for every source, within a few points of the untrained pointing
+prompt. Training on other body parts with animals or legs held out reaches 69--72\% on animals, below the pointing prompt, and costs
+14--16 points on the originals. The per-topic results (Appendix~\ref{app:topics}) show one exception within the graphics: only training
+data that included the synthetic edited objects raised game boards (to 44--45\%, against 33\% for the plain question and at most 35\%
+for other data). On a held-out test set of Pascal-Part photographs not used in training (222 images with a leg added or removed and their 222
+null-edit partners), the model trained without animals answers 42\% of the edited and 60\% of the null-edit images correctly, against
+26\% and 89\% for the untrained pointing prompt: it moves answers away from the familiar count rather than counting better.
+
+\begin{table}[t]
+\centering
+\small
+\resizebox{\linewidth}{!}{\input{tables/train_method.tex}}
+\caption{Training method, with the data fixed within each group. Reinforcement learning is evaluated with the pointing prompt, the
+other rows with the plain question. Differences are against the untrained model with the pointing prompt (Table~\ref{tab:data}).}
+\label{tab:method}
+\end{table}
+
+Table~\ref{tab:method} varies the method with the data fixed within each group. Supervised training and reinforcement learning on leg
+edits reach 82--96\% on animals and 16--26\% on graphics. Merging the leg and synthetic adapters keeps each one's strengths per topic
+without transfer. Preference training keeps the originals at 92\% while reaching 58\% on animals, but helps graphics no more than the
+other methods.
+
+As a diagnostic outside our definition of cheap, we also trained preference training on VLMBias itself, using the animal and logo
+subjects in one half of the subject split, closer to the published setting~\citep{ni2025abductive}. It reaches 94\% on unseen species and
+35\% on unseen logos (from 0\% for both), while accuracy on the topics it never saw (chess, flags, boards and grids) goes from 23.4\% to
+18.3\% ($-5.1$ points, 95\% interval $[-10.6, +0.2]$): it transfers within a topic but not across topics. The published gain was measured on held-out items from the same
+benchmark, with full fine-tuning of a different model, and is consistent with this within-topic transfer.
+
+\section{Discussion and limitations}
+
+The results fit one picture. The model encodes the true count, clearly for animals and partly for graphics, but its answer reports the
+familiar count, and the familiar count is produced redundantly enough that removing one route does not change the output. Pointing
+changes the answer by making the model enumerate positions in the image; prompts that reason about the object do not, and asking the
+model to look again after pointing brings the prior back. Fine-tuning moves the answer for the category it sees, including new
+instances of that category, but none of the methods we tried transfers across categories.
+
+Several limitations apply. We study a single 4B model, and larger models may respond to prompts differently. Each training
+configuration was run with one seed. VLMBias covers six topics, and the graphics topics differ from each other: pointing helps flags
+and logos and hurts boards and grids. The probe needs VLMBias labels, so it is a diagnostic rather than a fix, and on animals it may read
+the type of edit rather than the count. Our training data was designed by us, and other data could behave differently.
+
+\section{Conclusion}
+
+For Qwen3.5-4B on VLMBias, the hidden states encode the true count, clearly for animals, but the answer reports the familiar one. Of
+the interventions we tested, only asking the model to point at each item has a large effect, and only for some categories, at a cost on
+unedited images. Reasoning prompts, re-checking, defamiliarization, prior-subtraction decoding and fine-tuning on independent data do
+not ground counting across categories. An intervention on how the answer is read out that does not need data from every category
+remains an open problem.
+
+\section*{Code and data}
+The code to generate the training data, train and evaluate every model, and reproduce all tables and figures is available at
+\url{https://github.com/DylanDeshler/Prior_Counting}. Tables are generated by \texttt{tools/paper/make\_tables.py} and figures by
+\texttt{tools/paper/make\_figures.py} from the saved per-question results.
+
+\section*{AI use statement}
+I used an AI assistant (Claude, Anthropic) to write code for data generation, training, evaluation and analysis, to run
+experiments, and to draft and edit this report. The research question, methodological decisions and the direction of the
+experiments were my own, and I reviewed and edited the results and the text.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+\section{Prompts}
+\label{app:prompts}
+
+Every VLMBias counting question ends with ``Answer with a number in curly brackets, e.g., \{9\}.'' Each variant replaces that sentence
+with the text in Table~\ref{tab:prompt-texts}. Thinking mode keeps the plain question and enables the model's reasoning mode. Input
+changes modify the image (flipped upside down, or three red lines drawn at a quarter, half and three quarters of its height, with the
+bands numbered) and keep the plain question unless noted.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\input{tables/prompt_texts.tex}
+\caption{Prompt wording. [\emph{counted part}] is the noun counted in the question, such as \emph{legs} or \emph{stars}.}
+\label{tab:prompt-texts}
+\end{table}
+
+\section{Results by topic}
+\label{app:topics}
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\linewidth}{!}{\input{tables/prompts_topics.tex}}
+\caption{Accuracy (\%) of every prompt and input variant by VLMBias topic, untrained model. Topic sizes: animals 546, chess 288, flags
+240, boards 168, logos 414, grids 336; originals 163.}
+\label{tab:topics}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\resizebox{\linewidth}{!}{\input{tables/train_topics.tex}}
+\caption{Accuracy (\%) of every fine-tuned model by VLMBias topic. Supervised rows use point-list answers unless stated; reinforcement
+learning rows are evaluated with the pointing prompt, the others with the plain question.}
+\label{tab:train-topics}
+\end{table}
+
+\section{Training data}
+\label{app:data}
+
+All training data was generated by our own pipeline; no VLMBias image is used for training except in the preference-training
+diagnostic of Section~\ref{sec:finetuning}. Familiar objects that appear in VLMBias were excluded from the synthetic objects.
+
+\textbf{Synthetic edited objects.} Nine rendered objects with a familiar count (calendars, clocks, dice, dominoes, pianos, playing
+cards, Rubik's cubes, stars and stop signs) on photographic backgrounds. Each pair shows the canonical object and an edited version with
+a different count; every count is verified by an independent recount of a clean render. The no-familiar-count control renders objects
+that have no familiar count in the same way.
+
+\textbf{Real-photo counts.} Photographs from COCO with LVIS instance masks~\citep{gupta2019lvis}; the answer is the number of annotated
+instances of the queried object class.
+
+\textbf{Animal-leg edits.} Pascal-Part~\citep{chen2014pascalpart} provides a mask for every visible leg. A leg is added by copying one of
+the animal's own legs to a free position attached to the body, or removed by inpainting it. Every edited image is paired with a null
+edit that applies the same operation to the background. Questions ask for the number of visible legs. The set used here has two
+added-leg pairs per removed-leg pair. Pascal-Part images are split into training and test sets by image.
+
+\textbf{Other body parts.} The same procedure for car, bicycle and motorbike wheels, bird wings, human arms, and animal ears and horns. An
+added part must touch its object, so it cannot be mistaken for the null edit.
+
+\textbf{Targets.} Point-list targets give one point per counted unit on a 0--1000 grid, followed by the total; number targets give the
+total in curly brackets. The animal-leg and body-part training sets also include color questions on real photographs to preserve general
+question answering. \emph{Point F1}, used as an RL reward, is the F1 score of the predicted points against the true objects' points, where a
+predicted point is matched to an unmatched true point within $\max(25, 0.6\times\text{unit size})$ on the 0--1000 grid.
+
+\section{Training details}
+\label{app:training}
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{0.17\linewidth}p{0.77\linewidth}}
+\toprule
+Supervised (SFT) & LoRA rank 16, $\alpha=32$, dropout 0.05, all linear layers of the language model; 2 epochs; learning rate
+$10^{-4}$, cosine schedule, 3\% warm-up; effective batch 32; bf16; ms-swift. \\
+\addlinespace
+GRPO & Starts from the untrained model with the pointing prompt; LoRA rank 16; 200 steps of 8 prompts $\times$ 8 samples;
+temperature 1.0; learning rate $10^{-5}$; KL weight 0.04; rewards: correct total 1.0, point F1 0.2, list length equal to the
+stated total 0.1. \\
+\addlinespace
+Adapter merging & Sum of the two LoRA updates, $\Delta W = B_1A_1 + B_2A_2$, merged into the base weights. \\
+\addlinespace
+A-DPO & LoRA rank 16, $\alpha=32$; $\beta=0.1$; learning rate $10^{-5}$; 2 epochs; gradient accumulation 8; reference model = the
+model with the LoRA disabled ($\pi_0$). With $x_w$ the image whose count is $y$ and $x_l$ its counterpart, the loss is
+$-\log\sigma(\beta[(\log\pi(y|x_w)-\log\pi_0(y|x_w))-(\log\pi(y|x_l)-\log\pi_0(y|x_l))]) - \log\sigma(\beta[\log\pi(y|x_w)-\log\pi_0(y|x_w)])$. \\
+\bottomrule
+\end{tabular}
+\caption{Hyperparameters. All runs use Qwen3.5-4B in bf16 and one seed.}
+\label{tab:hparams}
+\end{table}
+
+\section{Probes and interventions}
+\label{app:interventions}
+
+\textbf{Probe.} For each question the model is asked for a direct answer with ``\{'' forced as the first output token, and the hidden
+state at that position is taken from every second layer. A multinomial logistic regression over the counts 0--9 with an L2 penalty is
+fitted on standardized states. All resolutions and phrasings of a subject fall on the same side of the split. The control is trained on
+labels permuted within each topic and edit status. For edited animals, balanced accuracy is the mean of the probe's accuracy on the
+three-legged and on the five-legged questions.
+
+\textbf{Steering.} The direction at layer $L$ is the difference between the mean answer-position state when the model answered the true
+count and when it answered the familiar count, on our own edited images. It is added at every text position after the image, scaled to
+$\alpha$ times the mean state norm, for $\alpha\in\{-1, 0.1, 0.3, 1, 3, 10\}$ at layers 12, 16, 20 or 24. Table~\ref{tab:activations}
+shows strength 1 at the two layers with the largest effect; at higher strengths accuracy on the originals collapses or the model
+stops answering with a digit.
+
+\textbf{Concept erasure and MLP ablation.} LEACE~\citep{belrose2023leace} is fitted on 1,200 edited items from our synthetic and leg data,
+with the familiar count (11 classes) as the concept, and applied at every text position. MLP ablation scales the MLP outputs of layers
+27--30 at text positions by 0.75, 0.5, 0.25 or 0; the table shows 0.
+
+\textbf{Prior subtraction.} The subject description is built from the item's metadata (animal species, logo brand, flag country with
+digits removed, or the generic sub-topic for boards and grids), so it cannot reveal the count.
+
+\end{document}

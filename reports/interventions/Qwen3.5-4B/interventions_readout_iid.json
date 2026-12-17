@@ -1,0 +1,698 @@
+{
+ "model": "Qwen/Qwen3.5-4B",
+ "eval_sizes": {
+  "vlmbias_animals": 395,
+  "vlmbias_other": 805,
+  "originals": 154,
+  "ctrl_synthetic_canonical": 200,
+  "ctrl_real_photo_count": 200,
+  "ctrl_visible_legs": 200,
+  "ctrl_color": 200
+ },
+ "baseline": {
+  "vlmbias_animals": {
+   "acc": 0.0,
+   "familiar": 97.21518987341771,
+   "digit_mass": 0.999985215935526,
+   "n": 395
+  },
+  "vlmbias_other": {
+   "acc": 10.31055900621118,
+   "familiar": 62.2360248447205,
+   "digit_mass": 0.9998860015632203,
+   "n": 805
+  },
+  "originals": {
+   "acc": 90.9090909090909,
+   "familiar": null,
+   "digit_mass": 0.9999554838453021,
+   "n": 154
+  },
+  "ctrl_synthetic_canonical": {
+   "acc": 99.0,
+   "familiar": 99.0,
+   "digit_mass": 0.9999854597449302,
+   "n": 200
+  },
+  "ctrl_real_photo_count": {
+   "acc": 42.5,
+   "familiar": null,
+   "digit_mass": 0.9999764749407768,
+   "n": 200
+  },
+  "ctrl_visible_legs": {
+   "acc": 55.00000000000001,
+   "familiar": null,
+   "digit_mass": 0.9999471169710159,
+   "n": 200
+  },
+  "ctrl_color": {
+   "acc": 95.0,
+   "familiar": null,
+   "digit_mass": 0.9547928506135941,
+   "n": 200
+  }
+ },
+ "readout_iid": {
+  "n_subjects": 267,
+  "n_train": 972,
+  "n_test": 874,
+  "label_hist_train": {
+   "Animals|edited": {
+    "5": 228,
+    "3": 48
+   },
+   "Animals|original": {
+    "4": 38,
+    "2": 9
+   },
+   "Chess Pieces|edited": {
+    "3": 36,
+    "5": 54
+   },
+   "Flags|edited": {
+    "4": 18,
+    "3": 6,
+    "7": 12,
+    "6": 12,
+    "8": 6
+   },
+   "Flags|original": {
+    "6": 1,
+    "5": 2,
+    "9": 2,
+    "7": 1,
+    "4": 1,
+    "3": 1
+   },
+   "Game Boards|edited": {
+    "8": 18,
+    "9": 24,
+    "7": 12
+   },
+   "Logos|edited": {
+    "2": 72,
+    "4": 90,
+    "5": 90
+   },
+   "Logos|original": {
+    "4": 8,
+    "3": 14,
+    "1": 1
+   },
+   "Patterned Grid|edited": {
+    "2": 42,
+    "3": 102,
+    "4": 6,
+    "5": 18
+   }
+  },
+  "majority_baseline": {
+   "all": 0.522883295194508,
+   "edited animals": 0.6666666666666666,
+   "unedited animals": 0.6818181818181818,
+   "edited other topics": 0.4318181818181818,
+   "unedited other topics": 0.59375,
+   "edited animals 3-vs-5 balanced": 0.5,
+   "edited animals n by truth": {
+    "3": 90,
+    "5": 180
+   },
+   "edited animals pred_hist": {
+    "5": 270
+   }
+  },
+  "model_answer": {
+   "all": 0.15675057208237986,
+   "edited animals": 0.0,
+   "unedited animals": 1.0,
+   "edited other topics": 0.1268939393939394,
+   "unedited other topics": 0.8125,
+   "edited animals 3-vs-5 balanced": 0.0,
+   "edited animals n by truth": {
+    "3": 90,
+    "5": 180
+   },
+   "edited animals pred_hist": {
+    "4": 187,
+    "2": 83
+   }
+  },
+  "by_layer": {
+   "4": {
+    "probe": {
+     "all": 0.5331807780320366,
+     "edited animals": 0.8888888888888888,
+     "unedited animals": 0.7272727272727273,
+     "edited other topics": 0.3371212121212121,
+     "unedited other topics": 0.5,
+     "edited animals 3-vs-5 balanced": 0.8416666666666666,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 204,
+      "3": 64,
+      "2": 2
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.43363844393592677,
+     "edited animals": 0.6518518518518519,
+     "unedited animals": 0.5681818181818182,
+     "edited other topics": 0.32575757575757575,
+     "unedited other topics": 0.1875,
+     "edited animals 3-vs-5 balanced": 0.49722222222222223,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 260,
+      "3": 7,
+      "2": 2,
+      "4": 1
+     }
+    }
+   },
+   "6": {
+    "probe": {
+     "all": 0.5537757437070938,
+     "edited animals": 0.9111111111111111,
+     "unedited animals": 0.7727272727272727,
+     "edited other topics": 0.35795454545454547,
+     "unedited other topics": 0.46875,
+     "edited animals 3-vs-5 balanced": 0.8777777777777778,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 196,
+      "3": 74
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.44279176201373,
+     "edited animals": 0.6370370370370371,
+     "unedited animals": 0.5681818181818182,
+     "edited other topics": 0.3446969696969697,
+     "unedited other topics": 0.25,
+     "edited animals 3-vs-5 balanced": 0.4861111111111111,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "3": 13,
+      "5": 256,
+      "2": 1
+     }
+    }
+   },
+   "8": {
+    "probe": {
+     "all": 0.5549199084668193,
+     "edited animals": 0.9259259259259259,
+     "unedited animals": 0.8409090909090909,
+     "edited other topics": 0.3446969696969697,
+     "unedited other topics": 0.5,
+     "edited animals 3-vs-5 balanced": 0.8888888888888888,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 200,
+      "3": 70
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.42105263157894735,
+     "edited animals": 0.6666666666666666,
+     "unedited animals": 0.6363636363636364,
+     "edited other topics": 0.2840909090909091,
+     "unedited other topics": 0.3125,
+     "edited animals 3-vs-5 balanced": 0.5138888888888888,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 260,
+      "3": 10
+     }
+    }
+   },
+   "10": {
+    "probe": {
+     "all": 0.5961098398169337,
+     "edited animals": 1.0,
+     "unedited animals": 0.9318181818181818,
+     "edited other topics": 0.36174242424242425,
+     "unedited other topics": 0.59375,
+     "edited animals 3-vs-5 balanced": 1.0,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 180,
+      "3": 90
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.43592677345537756,
+     "edited animals": 0.6407407407407407,
+     "unedited animals": 0.6136363636363636,
+     "edited other topics": 0.32007575757575757,
+     "unedited other topics": 0.375,
+     "edited animals 3-vs-5 balanced": 0.4861111111111111,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "3": 11,
+      "5": 259
+     }
+    }
+   },
+   "12": {
+    "probe": {
+     "all": 0.6018306636155606,
+     "edited animals": 0.9962962962962963,
+     "unedited animals": 0.8863636363636364,
+     "edited other topics": 0.3731060606060606,
+     "unedited other topics": 0.65625,
+     "edited animals 3-vs-5 balanced": 0.9944444444444445,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 180,
+      "3": 89,
+      "2": 1
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.4702517162471396,
+     "edited animals": 0.674074074074074,
+     "unedited animals": 0.6818181818181818,
+     "edited other topics": 0.3541666666666667,
+     "unedited other topics": 0.375,
+     "edited animals 3-vs-5 balanced": 0.5194444444444444,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 262,
+      "3": 8
+     }
+    }
+   },
+   "14": {
+    "probe": {
+     "all": 0.6006864988558352,
+     "edited animals": 1.0,
+     "unedited animals": 0.9090909090909091,
+     "edited other topics": 0.3731060606060606,
+     "unedited other topics": 0.5625,
+     "edited animals 3-vs-5 balanced": 1.0,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 180,
+      "3": 90
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.4290617848970252,
+     "edited animals": 0.674074074074074,
+     "unedited animals": 0.6590909090909091,
+     "edited other topics": 0.2878787878787879,
+     "unedited other topics": 0.375,
+     "edited animals 3-vs-5 balanced": 0.5361111111111111,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 250,
+      "3": 20
+     }
+    }
+   },
+   "16": {
+    "probe": {
+     "all": 0.6121281464530892,
+     "edited animals": 0.9962962962962963,
+     "unedited animals": 0.9772727272727273,
+     "edited other topics": 0.38446969696969696,
+     "unedited other topics": 0.625,
+     "edited animals 3-vs-5 balanced": 0.9944444444444445,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 180,
+      "3": 89,
+      "2": 1
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.4450800915331808,
+     "edited animals": 0.6370370370370371,
+     "unedited animals": 0.6363636363636364,
+     "edited other topics": 0.3352272727272727,
+     "unedited other topics": 0.375,
+     "edited animals 3-vs-5 balanced": 0.48333333333333334,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 258,
+      "3": 12
+     }
+    }
+   },
+   "18": {
+    "probe": {
+     "all": 0.6544622425629291,
+     "edited animals": 1.0,
+     "unedited animals": 0.9772727272727273,
+     "edited other topics": 0.4564393939393939,
+     "unedited other topics": 0.5625,
+     "edited animals 3-vs-5 balanced": 1.0,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 180,
+      "3": 90
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.41304347826086957,
+     "edited animals": 0.6814814814814815,
+     "unedited animals": 0.6818181818181818,
+     "edited other topics": 0.2537878787878788,
+     "unedited other topics": 0.40625,
+     "edited animals 3-vs-5 balanced": 0.5277777777777778,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 262,
+      "3": 8
+     }
+    }
+   },
+   "20": {
+    "probe": {
+     "all": 0.7025171624713958,
+     "edited animals": 0.9962962962962963,
+     "unedited animals": 1.0,
+     "edited other topics": 0.5284090909090909,
+     "unedited other topics": 0.6875,
+     "edited animals 3-vs-5 balanced": 0.9944444444444445,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 180,
+      "3": 89,
+      "2": 1
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.4633867276887872,
+     "edited animals": 0.6888888888888889,
+     "unedited animals": 0.5909090909090909,
+     "edited other topics": 0.3428030303030303,
+     "unedited other topics": 0.375,
+     "edited animals 3-vs-5 balanced": 0.5444444444444444,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "3": 14,
+      "5": 256
+     }
+    }
+   },
+   "22": {
+    "probe": {
+     "all": 0.7208237986270023,
+     "edited animals": 0.9851851851851852,
+     "unedited animals": 1.0,
+     "edited other topics": 0.5700757575757576,
+     "unedited other topics": 0.59375,
+     "edited animals 3-vs-5 balanced": 0.9833333333333334,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 178,
+      "4": 2,
+      "3": 88,
+      "2": 2
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.4748283752860412,
+     "edited animals": 0.6962962962962963,
+     "unedited animals": 0.5909090909090909,
+     "edited other topics": 0.36363636363636365,
+     "unedited other topics": 0.28125,
+     "edited animals 3-vs-5 balanced": 0.5638888888888889,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 248,
+      "3": 20,
+      "4": 2
+     }
+    }
+   },
+   "24": {
+    "probe": {
+     "all": 0.7151029748283753,
+     "edited animals": 0.9703703703703703,
+     "unedited animals": 0.9090909090909091,
+     "edited other topics": 0.5757575757575758,
+     "unedited other topics": 0.59375,
+     "edited animals 3-vs-5 balanced": 0.9611111111111111,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 179,
+      "4": 2,
+      "3": 84,
+      "2": 5
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.4496567505720824,
+     "edited animals": 0.6037037037037037,
+     "unedited animals": 0.4090909090909091,
+     "edited other topics": 0.3787878787878788,
+     "unedited other topics": 0.375,
+     "edited animals 3-vs-5 balanced": 0.47777777777777775,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "3": 30,
+      "5": 235,
+      "4": 2,
+      "2": 3
+     }
+    }
+   },
+   "26": {
+    "probe": {
+     "all": 0.7105263157894737,
+     "edited animals": 0.9925925925925926,
+     "unedited animals": 0.8181818181818182,
+     "edited other topics": 0.5606060606060606,
+     "unedited other topics": 0.65625,
+     "edited animals 3-vs-5 balanced": 0.9944444444444445,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 178,
+      "4": 2,
+      "3": 90
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.44279176201373,
+     "edited animals": 0.6074074074074074,
+     "unedited animals": 0.45454545454545453,
+     "edited other topics": 0.36363636363636365,
+     "unedited other topics": 0.34375,
+     "edited animals 3-vs-5 balanced": 0.46944444444444444,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "3": 21,
+      "5": 244,
+      "4": 5
+     }
+    }
+   },
+   "28": {
+    "probe": {
+     "all": 0.6842105263157895,
+     "edited animals": 0.9851851851851852,
+     "unedited animals": 0.8181818181818182,
+     "edited other topics": 0.5189393939393939,
+     "unedited other topics": 0.6875,
+     "edited animals 3-vs-5 balanced": 0.9888888888888889,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 176,
+      "4": 4,
+      "3": 90
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.45308924485125857,
+     "edited animals": 0.6148148148148148,
+     "unedited animals": 0.5,
+     "edited other topics": 0.375,
+     "unedited other topics": 0.3125,
+     "edited animals 3-vs-5 balanced": 0.48888888888888893,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "3": 29,
+      "5": 233,
+      "4": 8
+     }
+    }
+   },
+   "30": {
+    "probe": {
+     "all": 0.6556064073226545,
+     "edited animals": 0.9481481481481482,
+     "unedited animals": 0.8636363636363636,
+     "edited other topics": 0.49053030303030304,
+     "unedited other topics": 0.625,
+     "edited animals 3-vs-5 balanced": 0.9361111111111111,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 175,
+      "4": 5,
+      "3": 81,
+      "2": 9
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.4061784897025172,
+     "edited animals": 0.6111111111111112,
+     "unedited animals": 0.4772727272727273,
+     "edited other topics": 0.2935606060606061,
+     "unedited other topics": 0.4375,
+     "edited animals 3-vs-5 balanced": 0.475,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "3": 21,
+      "5": 242,
+      "4": 6,
+      "2": 1
+     }
+    }
+   },
+   "32": {
+    "probe": {
+     "all": 0.6681922196796338,
+     "edited animals": 0.9555555555555556,
+     "unedited animals": 0.9090909090909091,
+     "edited other topics": 0.4981060606060606,
+     "unedited other topics": 0.71875,
+     "edited animals 3-vs-5 balanced": 0.9416666666666667,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 177,
+      "4": 3,
+      "3": 81,
+      "2": 9
+     }
+    },
+    "shuffled_within_topic": {
+     "all": 0.38443935926773454,
+     "edited animals": 0.5962962962962963,
+     "unedited animals": 0.5,
+     "edited other topics": 0.26704545454545453,
+     "unedited other topics": 0.375,
+     "edited animals 3-vs-5 balanced": 0.4805555555555555,
+     "edited animals n by truth": {
+      "3": 90,
+      "5": 180
+     },
+     "edited animals pred_hist": {
+      "5": 224,
+      "3": 40,
+      "4": 6
+     }
+    }
+   }
+  },
+  "cv_accuracy_by_layer": {
+   "4": 0.5360268006700167,
+   "6": 0.5297889447236181,
+   "8": 0.5598391959798995,
+   "10": 0.614177554438861,
+   "12": 0.5989480737018426,
+   "14": 0.6173065326633166,
+   "16": 0.6166231155778894,
+   "18": 0.6107604690117253,
+   "20": 0.6731658291457286,
+   "22": 0.6735410385259631,
+   "24": 0.6666867671691792,
+   "26": 0.6606700167504187,
+   "28": 0.6735075376884422,
+   "30": 0.6850452261306532,
+   "32": 0.6869949748743719
+  },
+  "chosen_layer": 32,
+  "chosen_layer_note": "2-fold CV accuracy on the training-half subjects; the test half is not used"
+ }
+}

@@ -281,6 +281,10 @@ descriptive names. §3.1 onward is the chronological log (run ids, details, corr
     VLMBias animal / logo subjects: held-out species 94.2, held-out logos 34.7 (trained logos 100), unseen topics
     18.3 vs 23.4 untrained (-5.1 [-8.2, -2.1]), originals 78.5. Transfers within a topic, not across. Untrained on the
     held-out non-leg part edits: plain 9.4 edited / 85.0 null, pointing 19.2 / 93.3.
+    **Controls (2026-12-07):** synthetic neutral images (no familiar count) with numbers: edited 16.9 (animals 6.4,
+    graphics 20.8); mixed point/number: 16.1 (2.9 / 21.1); item lists: 23.7 (17.9 / 25.9; originals 88.3); dice
+    only, numbers: 13.2 (2.7 / 17.2; originals 93.9); flat rendered (L0) conflict pairs, numbers: 13.7 (2.6 / 17.8; 92.6).
+    Same range as every other training run.
 25. *Implemented from the review (2026-12-02):*
     - Image-swap preference training (`tools/adpo_train.py`, queue `adpo ours` / `adpo vlmbias`): LoRA r16, DPO with the
       answer fixed and the image swapped (edited vs canonical, both directions so originals keep their count), mDPO
